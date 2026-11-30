@@ -1,5 +1,20 @@
 # dnp3ctl Releases
 
+## v0.16.1
+
+**Date:** 2026-11-30
+**Previous release:** v0.16.0
+
+Moves to go-dnp3 v1.17.0 (was v1.16.0). No command, flag, exit code or JSON output is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.17.0, through v1.16.1 (go-dnp3 RELEASE.md, v1.16.1 and v1.17.0). v1.16.1 changes only go-dnp3's interop evidence. v1.17.0 adds an authorizer, security events and a function code allow-list; the tool uses none of them. Without these options, the master and the outstation behave on the wire as in v1.16.1. For the tool this means:
+  - **Recovery from `runtime.Goexit` in a callback.** The simulated outstation of `server start` and the master of the `client` commands now recover when a callback ends the library's goroutine with `runtime.Goexit`. Before, the association, connection or delivery it was called for stopped. Now the request or notice in hand is lost, as after a panic, and the session goes on. The tool's own callbacks do not call `runtime.Goexit`.
+- The release workflow uses the shared `go-binary-release.yml` v3.9.0 (was v3.8.0), which refuses draft release notes.
+
+---
+
 ## v0.16.0
 
 **Date:** 2026-11-20
