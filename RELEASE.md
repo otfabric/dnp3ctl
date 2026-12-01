@@ -1,5 +1,20 @@
 # dnp3ctl Releases
 
+## v0.16.3
+
+**Date:** 2026-12-01
+**Previous release:** v0.16.2
+
+Moves to go-dnp3 v1.18.1 (was v1.18.0). No command, flag, exit code or JSON output is added or changed.
+
+### Fixed
+
+- Built on go-dnp3 v1.18.1 (go-dnp3 RELEASE.md, v1.18.1), a spec fix in the master's restart procedure with Secure Authentication: the master now changes the session keys before it sends the WRITE that clears IIN1.7 (DEVICE_RESTART) after an outstation restart, also when the restart is reported while a restart procedure is already running (IEEE 1815-2012 clause 5.1.1.1.2 Rule 2 step 1, as go-dnp3 cites it). Before, in that window, the WRITE could go out first, fail the restarted outstation's authentication, and the keys were changed after it. For the tool this means:
+  - `client monitor` with an update key (`--sa-update-key-file` or `DNP3CTL_SA_UPDATE_KEY`), the one command that keeps the automatic restart procedure: after an outstation restart it no longer sends a WRITE of IIN1.7 that the outstation refuses before the key change, so no authentication failure is counted for it.
+  - The other `client` commands turn the restart procedure off and are unchanged; so is `server start`.
+
+---
+
 ## v0.16.2
 
 **Date:** 2026-12-01
