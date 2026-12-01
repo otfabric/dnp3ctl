@@ -1,5 +1,20 @@
 # dnp3ctl Releases
 
+## v0.16.2
+
+**Date:** 2026-12-01
+**Previous release:** v0.16.1
+
+Moves to go-dnp3 v1.18.0 (was v1.17.0). No command, flag, exit code or JSON output is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.18.0 (go-dnp3 RELEASE.md, v1.18.0). v1.18.0 adds Secure Authentication v5 user roles (IEEE 1815-2012 Table 7-12, as reproduced by EPRI 3002003736) and update keys the application provisions per user on the outstation. **The roles are available in the library and not exposed by dnp3ctl**: `server start` still configures the one user of `--sa-user` and its keys, without a role, so its requests are not checked against a role, as before. A configuration without users and roles behaves on the wire as in v1.17.0; the master is unchanged. For the tool this means:
+  - `server start --debug`: the library's log line `session keys expired` in the trace output now also names the user (`user=`).
+- Nothing else changes for the tool.
+
+---
+
 ## v0.16.1
 
 **Date:** 2026-11-30
