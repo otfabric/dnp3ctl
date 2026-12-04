@@ -7,6 +7,9 @@ import (
 	"io"
 	"net"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/otfabric/go-dnp3/server"
 
@@ -19,6 +22,10 @@ import (
 type Fleet struct {
 	stations []*Station
 	group    *server.Group
+
+	closeOnce sync.Once
+	closed    chan struct{} // closed when the Close of closeWithin has returned
+	abandoned atomic.Bool   // a bounded wait for the fleet to stop ran out
 }
 
 // NewFleet builds an outstation of every model. With several, every event names the
@@ -110,12 +117,56 @@ func (f *Fleet) event(e types.ServerEvent) {
 	f.stations[0].emit(e, false)
 }
 
-// shutdown closes the fleet and waits for the result of its Serve. Serve returns nil after
-// Close; anything else went wrong while stopping and is logged.
+// closeWithin closes the fleet as Close does, on a goroutine of its own, and waits at most
+// d for it; it reports whether the fleet has stopped. A fleet that does not stop in time
+// is left to stop on its own, and is not waited for again.
+func (f *Fleet) closeWithin(d time.Duration) bool {
+	f.closeOnce.Do(func() {
+		f.closed = make(chan struct{})
+		go func() {
+			defer close(f.closed)
+			_ = f.Close()
+		}()
+	})
+	if f.abandoned.Load() {
+		return false
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-f.closed:
+		return true
+	case <-t.C:
+		f.abandoned.Store(true)
+		return false
+	}
+}
+
+// shutdown closes the fleet and waits for the result of its Serve, both together at most
+// closeTimeout. Serve returns nil after Close; anything else went wrong while stopping and
+// is logged, as is a fleet that did not stop in time.
 func (f *Fleet) shutdown(served <-chan error) {
 	f.event(types.ServerEvent{Event: "stopping"})
-	_ = f.Close()
-	if err := <-served; err != nil {
-		f.event(types.ServerEvent{Event: "error", Detail: fmt.Sprintf("stopping: %v", err)})
+	start := time.Now()
+	if !f.closeWithin(closeTimeout) {
+		f.abandon()
+		return
 	}
+	t := time.NewTimer(closeTimeout - time.Since(start))
+	defer t.Stop()
+	select {
+	case err := <-served:
+		if err != nil {
+			f.event(types.ServerEvent{Event: "error", Detail: fmt.Sprintf("stopping: %v", err)})
+		}
+	case <-t.C:
+		f.abandon()
+	}
+}
+
+// abandon logs that the fleet did not stop within closeTimeout: what still runs is left
+// to end on its own, and the process exits without it.
+func (f *Fleet) abandon() {
+	f.abandoned.Store(true)
+	f.event(types.ServerEvent{Event: "error", Detail: fmt.Sprintf("stopping: the outstation did not stop within %s; its connections and simulations are abandoned", closeTimeout)})
 }

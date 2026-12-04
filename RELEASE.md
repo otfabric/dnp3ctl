@@ -1,5 +1,24 @@
 # dnp3ctl Releases
 
+## v0.17.0
+
+**Date:** 2026-12-04
+**Previous release:** v0.16.3
+
+`server start` writes its event log on a goroutine of its own, so that a stdout that does not keep up no longer holds up the masters, the connections or the accept loop, and its shutdown is bounded. No command, flag or exit code is added or changed; the JSON output gains one event and one field.
+
+### Breaking
+
+- **`server start` drops events that stdout does not take in time.** Up to 1024 events wait for the output; an event beyond that is dropped. Before, every master, the accept loop of `--allow` and the simulations waited for stdout instead, so a pipe whose reader stopped or a paused terminal stopped the outstation. A `log-dropped` event (JSON: `"event": "log-dropped"` with `dropped`, the number of events not written) comes before the next event that is written, and when the server stops stderr names the events that were not written (`dnp3ctl: <n> events not written: the output did not keep up`).
+- **`server start` stops within a bound.** After Ctrl-C or `--duration` it waits at most 5 s for the outstations and their connections, and at most 2 s for the events still waiting. An outstation that does not stop in time is logged as an `error` event (`stopping: the outstation did not stop within 5s; its connections and simulations are abandoned`) and the process exits without it. Before, it waited without bound.
+
+### Fixed
+
+- `server start` with several outstations (`--config` given more than once) no longer writes the event log from two goroutines at once: the events of different outstations could interleave in the output, and the table format's column widths were shared without synchronization.
+- A connection from outside `--allow` is refused and closed without waiting for the output.
+
+---
+
 ## v0.16.3
 
 **Date:** 2026-12-01

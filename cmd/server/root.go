@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/otfabric/dnp3ctl/internal/cli"
 	"github.com/otfabric/dnp3ctl/internal/config"
@@ -126,16 +127,28 @@ model to restrict it.`,
 		return runner.RunStream(cmd, cfg.OutputFormat,
 			func() error { return station.Check(&cfg) },
 			func(ctx context.Context, out *format.StreamWriter) (int, error) {
-				var writeErr error
+				// station.Run calls log on one goroutine of its own, which it may leave
+				// blocked in a write when the output does not keep up: writeErr is
+				// guarded, never across the write.
+				var (
+					mu       sync.Mutex
+					writeErr error
+				)
 				log := func(e types.ServerEvent) {
-					if err := out.Write(&e); err != nil && writeErr == nil {
-						writeErr = err
+					if err := out.Write(&e); err != nil {
+						mu.Lock()
+						if writeErr == nil {
+							writeErr = err
+						}
+						mu.Unlock()
 					}
 				}
 				ready := func(net.Addr) {}
 				if err := station.Run(ctx, &cfg, log, cmd.ErrOrStderr(), ready); err != nil {
 					return 0, err
 				}
+				mu.Lock()
+				defer mu.Unlock()
 				if writeErr != nil {
 					return 0, errs.Output(errs.CodeOutputWriteFailed, writeErr)
 				}

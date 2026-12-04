@@ -702,7 +702,7 @@ type ServerEvent struct {
 	Timestamp string `json:"timestamp"`
 	// Event is "listening", "connected", "disconnected", "refused", "request", "control",
 	// "manage", "unsolicited", "time-sync", "restart", "write", "file", "events-discarded",
-	// "stopping" or "error".
+	// "log-dropped", "stopping" or "error".
 	Event string `json:"event"`
 	// Outstation is the link address of the outstation an event is about, when several
 	// outstations share the connections.
@@ -720,6 +720,8 @@ type ServerEvent struct {
 	// Status is the command status a control was answered with.
 	Status string `json:"status,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Dropped is the number of events a log-dropped event reports as not written.
+	Dropped int64 `json:"dropped,omitempty"`
 }
 
 // MarshalTextOutput implements format.TextMarshaler. Strings a peer sent, an attribute or
