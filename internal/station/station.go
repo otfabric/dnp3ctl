@@ -482,11 +482,14 @@ func (st *Station) emit(e types.ServerEvent, own bool) {
 	if v, nonFinite := types.Finite(e.Value); nonFinite != "" {
 		e.Value, e.NonFinite = v, nonFinite
 	}
-	e.Timestamp = st.opts.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00")
+	e.Timestamp = timestamp(st.opts.Now())
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.opts.Log(e)
 }
+
+// timestamp is the time stamp of an event.
+func timestamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z07:00") }
 
 // handler executes controls and the optional functions of the outstation.
 type handler struct {

@@ -719,6 +719,8 @@ Every event is written to stdout as it happens:
 2026-10-20T00:06:21.669Z  disconnected      127.0.0.1:60893  dnp3: connection lost: closed by peer
 ```
 
+The events are written by a goroutine of their own, so that a stdout that does not keep up (a pipe whose reader stopped, a paused terminal) holds up no master and no connection. Up to 1024 events wait for it; an event beyond that is dropped, and a `log-dropped` event before the next one written says how many were. When the server stops it waits at most 5 s for the outstations and at most 2 s for the events still waiting, and stderr names the events that were not written.
+
 **Several outstations.** Give `--config` once per outstation (or comma-separated, or in `DNP3CTL_CONFIG`) and they are served together, behind the same port, serial line or UDP socket, as outstations on a multi-drop line are: each answers the requests to the link address of its model, keeps its own points, event buffers and controls, and a broadcast reaches all of them. Two models with the same link address are refused. Events of one outstation name its link address (`[11]` in text, `outstation` in JSON, the OUTSTATION column of the table); `listening` lists them all. `--dial` and `--udp-peer` serve a single outstation.
 
 | Flag | Meaning |

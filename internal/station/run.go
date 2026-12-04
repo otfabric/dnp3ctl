@@ -304,12 +304,26 @@ var openSerial = dnp.OpenSerial
 // Run serves the outstation of cfg until ctx ends or the duration of cfg has passed. Every
 // event goes to log and, with --debug, every frame to trace; ready, when not nil, is called
 // with the address once the outstation serves (nil with --dial).
+//
+// log is called on a goroutine of its own, one event at a time, so that an output that
+// does not keep up holds up no master: an event that finds eventQueueSize events waiting
+// is dropped, and a log-dropped event reports the count. When the server stops, Run waits
+// at most closeTimeout for it and at most eventDrainTimeout for the queue to be written,
+// and names on trace the events that were not written.
 func Run(ctx context.Context, cfg *config.ServerConfig, log func(types.ServerEvent), trace io.Writer, ready func(net.Addr)) error {
 	p, err := check(cfg)
 	if err != nil {
 		return errs.InvalidInput(errs.CodeInvalidConfig, err.Error(), err)
 	}
-	p.opts.Log = log
+	if log != nil {
+		q := newEventQueue(log, eventQueueSize)
+		p.opts.Log = q.add
+		defer func() {
+			if n := q.close(eventDrainTimeout); n > 0 && trace != nil {
+				_, _ = fmt.Fprintf(trace, "dnp3ctl: %d events not written: the output did not keep up\n", n)
+			}
+		}()
+	}
 	if cfg.Debug && trace != nil {
 		p.opts.Metrics, p.opts.Logger = &dnp.Tracer{W: trace}, dnp.DebugLogger(trace)
 	}
@@ -317,7 +331,7 @@ func Run(ctx context.Context, cfg *config.ServerConfig, log func(types.ServerEve
 	if err != nil {
 		return errs.InvalidInput(errs.CodeInvalidConfig, err.Error(), err)
 	}
-	defer func() { _ = f.Close() }()
+	defer f.closeWithin(closeTimeout)
 
 	detail := f.Describe()
 	served := make(chan error, 1)
