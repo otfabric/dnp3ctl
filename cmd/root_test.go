@@ -236,6 +236,7 @@ func TestDiscover(t *testing.T) {
 	run(t, "discover", "--subnets", "127.0.0.1", "--ports", strconv.Itoa(int(st.Port)), "--outstations", "4", "--timeout", "300", "--debug").want(t, 0).
 		has(t, "0 DNP3 outstations", "open").errHas(t, ": open")
 	// The probe made no application layer request.
+	st.Sync(t)
 	if st.HasEvent("request") {
 		t.Error("discover sent an application layer request")
 	}
