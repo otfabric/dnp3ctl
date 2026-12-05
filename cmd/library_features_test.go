@@ -24,7 +24,8 @@ import (
 // timeModel is the test model of an outstation that asks for time synchronization.
 var timeModel = strings.Replace(stationtest.Model, "  restart_delay: 1s\n", "  restart_delay: 1s\n  time_sync_interval: 1h\n", 1)
 
-// functions returns the function codes of the requests the outstation logged.
+// functions returns the function codes of the requests the outstation logged; call
+// st.Sync first.
 func functions(st *stationtest.Station) []string {
 	var out []string
 	for _, e := range st.Events() {
@@ -50,6 +51,7 @@ func count(list []string, s string) int {
 func TestOneShotSendsOnlyItsRequest(t *testing.T) {
 	st := stationtest.Start(t, timeModel)
 	cli(t, st, "read", "--object", "g1v2").want(t, 0)
+	st.Sync(t)
 	got := functions(st)
 	if count(got, "READ") != 1 || count(got, "RECORD_CURRENT_TIME") != 0 || count(got, "DELAY_MEASURE") != 0 || count(got, "WRITE") != 0 {
 		t.Errorf("a one-shot read sent %v", got)
@@ -80,6 +82,7 @@ func TestMonitorTimeSync(t *testing.T) {
 				args = append(args, "--time-sync", tc.mode)
 			}
 			cli(t, st, args...).want(t, 0)
+			st.Sync(t)
 			got := functions(st)
 			switch {
 			case tc.want == "" && (count(got, "RECORD_CURRENT_TIME") != 0 || count(got, "DELAY_MEASURE") != 0):
@@ -168,6 +171,7 @@ func TestClearNeedTime(t *testing.T) {
 	if res.Request != "time-sync" || res.Method != "clear-need-time" || res.Time != "" {
 		t.Errorf("result %+v", res)
 	}
+	st.Sync(t)
 	if got := functions(st); count(got, "WRITE") != 1 || count(got, "RECORD_CURRENT_TIME") != 0 {
 		t.Errorf("clear-need-time sent %v", got)
 	}

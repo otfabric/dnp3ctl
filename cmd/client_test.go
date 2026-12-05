@@ -246,6 +246,7 @@ func TestOperate(t *testing.T) {
 			}
 			return n
 		}
+		st.Sync(t)
 		before := controls()
 		for _, args := range [][]string{
 			{"--type", "relay", "--index", "0"},
@@ -263,6 +264,7 @@ func TestOperate(t *testing.T) {
 		} {
 			cli(t, st, append([]string{"operate"}, args...)...).want(t, 3)
 		}
+		st.Sync(t)
 		if after := controls(); after != before {
 			t.Errorf("an invalid invocation reached the outstation: %d requests or controls", after-before)
 		}

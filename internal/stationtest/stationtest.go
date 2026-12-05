@@ -71,6 +71,8 @@ type Station struct {
 
 	mu     sync.Mutex
 	events []types.ServerEvent
+	// logged is closed, and replaced, when an event is logged.
+	logged chan struct{}
 }
 
 // Addr returns host:port.
@@ -81,6 +83,42 @@ func (s *Station) Events() []types.ServerEvent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]types.ServerEvent(nil), s.events...)
+}
+
+// syncTimeout bounds how long Sync waits for its connection to be logged.
+var syncTimeout = 10 * time.Second
+
+// Sync returns once the outstation has logged the events its library reported
+// before Sync was called. go-dnp3 reports connections, requests, unsolicited
+// responses and decode errors (its metrics) on a goroutine of its own, in order,
+// after the change that caused them: Sync opens a connection of its own, which is
+// reported after them, and waits until that connection is logged.
+func (s *Station) Sync(t testing.TB) {
+	t.Helper()
+	c, err := net.Dial("tcp", s.Addr())
+	if err != nil {
+		t.Fatalf("stationtest: sync: %v", err)
+	}
+	local := c.LocalAddr().String()
+	_ = c.Close()
+	timeout := time.NewTimer(syncTimeout)
+	defer timeout.Stop()
+	for {
+		s.mu.Lock()
+		logged := s.logged
+		for _, e := range s.events {
+			if e.Event == "connected" && e.Remote == local {
+				s.mu.Unlock()
+				return
+			}
+		}
+		s.mu.Unlock()
+		select {
+		case <-logged:
+		case <-timeout.C:
+			t.Fatalf("stationtest: sync: the connection from %s was not logged", local)
+		}
+	}
 }
 
 // HasEvent reports whether an event of the given kind was logged.
@@ -104,10 +142,12 @@ func Start(t testing.TB, model string, edit ...func(*station.Options)) *Station 
 	if err := m.Validate(); err != nil {
 		t.Fatalf("stationtest: model: %v", err)
 	}
-	out := &Station{Host: "127.0.0.1"}
+	out := &Station{Host: "127.0.0.1", logged: make(chan struct{})}
 	opts := station.Options{Log: func(e types.ServerEvent) {
 		out.mu.Lock()
 		out.events = append(out.events, e)
+		close(out.logged)
+		out.logged = make(chan struct{})
 		out.mu.Unlock()
 	}}
 	for _, f := range edit {

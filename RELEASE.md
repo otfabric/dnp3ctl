@@ -1,5 +1,27 @@
 # dnp3ctl Releases
 
+## v0.17.2
+
+**Date:** 2026-12-05
+**Previous release:** v0.17.1
+
+Moves to go-dnp3 v1.23.0 (was v1.21.1). No command, flag, exit code or JSON field is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.22.0 and v1.23.0 (go-dnp3 RELEASE.md). v1.22.0 closes GHSA-3gg2-xw4j-8vjc and GHSA-mw7g-rxxg-68ph: it calls the application's logger, metrics and security events on a goroutine of its own instead of the protocol's, bounds `Close`, and reports an unanswered control as one whose outcome is unknown. For the tool this means:
+  - `--debug`: the trace of frames and fragments, and the library's log entries, are written by that goroutine. They are complete when the command ends, but can interleave differently with the command's own lines on stderr.
+  - `client operate` without an answer: the error keeps its kind and code (`request_timeout`, or `connection_lost`), and its message now says the control was sent without a response and may have been executed. Read the output back before you repeat it.
+  - `client monitor`: consecutive connection states the progress output has not written yet are combined into the latest one, so a `connecting` line can be left out before `connected`.
+  - `server start`: the events that come from the library's metrics (`connected`, `disconnected`, `request`, `unsolicited`, `events-discarded`, and `error` for an undecodable request) are written from that goroutine, in the order they happened, after the change that caused them. Relative to the events of the outstation's handler and simulations (such as a control) they can come later than before.
+- v1.23.0 runs the function of `server.Database.Batch` without the database locked. dnp3ctl does not call `Batch` (its simulations and controls update points one at a time), so nothing changes for the tool.
+
+### Tests
+
+- `stationtest.Station.Sync` waits until the outstation has logged what the library reported before it (a connection of its own, logged after them in order). `TestOneShotSendsOnlyItsRequest`, `TestMonitorTimeSync`, `TestClearNeedTime`, `TestOperate` (an invalid invocation sends nothing) and `TestDiscover` (no application request) read the outstation's events after it; with go-dnp3 v1.22.0 and later, `TestOneShotSendsOnlyItsRequest` and `TestClearNeedTime` failed when the events had not arrived yet.
+
+---
+
 ## v0.17.1
 
 **Date:** 2026-12-05
