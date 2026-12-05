@@ -1,5 +1,21 @@
 # dnp3ctl Releases
 
+## v0.17.1
+
+**Date:** 2026-12-05
+**Previous release:** v0.17.0
+
+Moves to go-dnp3 v1.21.1 (was v1.18.1). No command, flag, exit code or JSON output is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.19.0 to v1.21.1 (go-dnp3 RELEASE.md), which close GHSA-73cp-hfqh-r7hr, GHSA-76h3-xq4c-565x, GHSA-32cx-v3r6-qpcp and GHSA-j8vh-4cqx-jqhx and fix deadlocks between the library's locks and the application code it calls. For the tool this means:
+  - `client monitor --dual-endpoint`: the outstation's connections are decided off the end point's accept loop, at most 8 at once and one at a time per source address (one IPv4 address, or one IPv6 /64 prefix); the last place is kept for the outstation's own address. A connection that arrives while its source's decision is in progress, or while the places are taken, is closed without a decision. `--dual-endpoint-allow` is a fixed prefix check and is unaffected by the calls now overlapping.
+  - `server start` with `--master-ips` or `--max-connections`: connections refused at accept are logged after they are closed, by a goroutine of their own, and combined while the logger is busy: one entry per kind with the new field `count`. In the `--debug` trace these entries can come later than before and carry `count`.
+  - `server start` and `client` commands: the library's metrics and authentication log entries are reported after its locks are released, and `Close` closes the listeners after the server's lock. Nothing else changes for the tool.
+
+---
+
 ## v0.17.0
 
 **Date:** 2026-12-04
