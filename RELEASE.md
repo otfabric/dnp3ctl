@@ -1,5 +1,21 @@
 # dnp3ctl Releases
 
+## v0.17.3
+
+**Date:** 2026-12-06
+**Previous release:** v0.17.2
+
+Moves to go-dnp3 v1.24.0 (was v1.23.0). No command, flag, exit code or JSON field is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.24.0 (go-dnp3 RELEASE.md). The library's `Close` now runs the `Close` of the application's streams and listeners on goroutines of its own, within its close bound (5 s). It bounds the decision hooks, and a client reports the metrics of a request and its response in the order the protocol made them. For the tool this means:
+  - `--debug`: in the trace of a client command, the `->` line of a request's fragment comes before the `<-` lines of its response. Before, a response could be traced before its request.
+  - Stopping a command or `server start` (Ctrl-C, `--duration`, the end of a one-shot command): the library no longer waits beyond its close bound for a serial port or a listener whose `Close` blocks.
+- go-dnp3 v1.24.0 also changes `WithAuthorizer`, `SecureAuth.Classify`, the upper bound of `WithCloseTimeout`, and `Database.Batch`, both its conflict rule and its invalidation by `Database.Add`. dnp3ctl sets none of these options and does not call `Batch`, so nothing else changes for the tool.
+
+---
+
 ## v0.17.2
 
 **Date:** 2026-12-05
