@@ -337,6 +337,8 @@ type ServerConfig struct {
 	FileTimeout           uint32   `env:"DNP3CTL_FILE_TIMEOUT" desc:"Seconds an open file may go without a request naming it before the outstation closes it and reports HANDLE_EXPIRED, 1-3600 (0 = 300)" flag:"file-timeout"`
 	FileTimeoutClass      uint8    `env:"DNP3CTL_FILE_TIMEOUT_CLASS" desc:"Event class 1-3 of the HANDLE_EXPIRED file event, g70v6 (0 = 1)" flag:"file-timeout-class"`
 	MaxSessions           uint16   `env:"DNP3CTL_MAX_SESSIONS" desc:"Maximum number of simultaneous connections (0 = 16)" flag:"max-sessions"`
+	MaxSessionsPerSource  uint16   `env:"DNP3CTL_MAX_SESSIONS_PER_SOURCE" desc:"Maximum simultaneous connections from one source (an IPv4 address or an IPv6 /64), below --max-sessions (0 = an eighth of it, at least 1)" flag:"max-sessions-per-source"`
+	MaxMastersPerSource   uint16   `env:"DNP3CTL_MAX_MASTERS_PER_SOURCE" desc:"Without masters in the configuration: maximum master link addresses whose frames from one source (an IPv4 address or an IPv6 /64) make an association, below 16 (0 = 2); with masters configured it has no effect" flag:"max-masters-per-source"`
 	Duration              uint32   `env:"DNP3CTL_DURATION" desc:"Stop after this many seconds (0 = until interrupted)" flag:"duration"`
 	OutputFormat          string   `env:"DNP3CTL_FORMAT" desc:"Format of the event log on stdout: text, json, or table" flag:"format"`
 	Debug                 bool     // set from global --debug (root persistent flag)

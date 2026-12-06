@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -548,6 +549,48 @@ func TestServer(t *testing.T) {
 		(<-done).want(t, 0).has(t, "refused", "not in --allow")
 	})
 
+	t.Run("per-source share", func(t *testing.T) {
+		// Three connections from 127.0.0.1: the third is closed at once with the default
+		// share of 2, and kept with --max-sessions-per-source 3.
+		for _, tc := range []struct {
+			args []string
+			kept bool
+		}{{nil, false}, {[]string{"--max-sessions-per-source", "3"}, true}} {
+			port := strconv.Itoa(int(stationtest.FreePort(t)))
+			ctx, stop := context.WithCancel(context.Background())
+			done := make(chan result, 1)
+			go func() {
+				done <- runCtx(t, ctx, append([]string{"server", "start", "--listen", "127.0.0.1", "--port", port}, tc.args...)...)
+			}()
+			var conns []net.Conn
+			eventually(t, "the server to listen", func() bool {
+				conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 200*time.Millisecond)
+				if err == nil {
+					conns = append(conns, conn)
+				}
+				return err == nil
+			})
+			for len(conns) < 3 {
+				conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, time.Second)
+				if err != nil {
+					t.Fatal(err)
+				}
+				conns = append(conns, conn)
+			}
+			_ = conns[2].SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+			_, err := conns[2].Read(make([]byte, 1))
+			var ne net.Error
+			if kept := errors.As(err, &ne) && ne.Timeout(); kept != tc.kept {
+				t.Errorf("%v: third connection kept %v (%v), want %v", tc.args, kept, err, tc.kept)
+			}
+			for _, c := range conns {
+				_ = c.Close()
+			}
+			stop()
+			(<-done).want(t, 0)
+		}
+	})
+
 	t.Run("invalid", func(t *testing.T) {
 		bad := filepath.Join(dir, "bad.yaml")
 		_ = os.WriteFile(bad, []byte("outstation: {address: 65530}\npoints: []\n"), 0o600)
@@ -557,6 +600,8 @@ func TestServer(t *testing.T) {
 		run(t, "server", "start", "--tls-client-ca", "x.pem").want(t, 3)
 		run(t, "server", "start", "--tls-cert", bad, "--tls-key", bad).want(t, 3)
 		run(t, "server", "start", "--allow", "everyone").want(t, 3)
+		run(t, "server", "start", "--max-sessions-per-source", "16").want(t, 3).errHas(t, "per source 16 not below the total 16")
+		run(t, "server", "start", "--max-masters-per-source", "16").want(t, 3).errHas(t, "per source 16 not below the total 16")
 		run(t, "server", "start", "--udp", "--allow", "10.0.0.1").want(t, 3)
 		run(t, "server", "start", "--udp-peer", "127.0.0.1:20000").want(t, 3).errHas(t, "needs --udp")
 		run(t, "server", "start", "--udp", "--udp-peer", "nowhere").want(t, 3)

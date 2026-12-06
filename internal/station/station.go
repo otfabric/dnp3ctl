@@ -39,6 +39,10 @@ type Options struct {
 	TLS *tls.Config
 	// MaxConnections bounds concurrent connections (0 = the library default, 16).
 	MaxConnections int
+	// MaxConnectionsPerSource and MaxAssociationsPerSource are the shares of one source
+	// (server.WithMaxConnectionsPerSource, server.WithMaxAssociationsPerSource); 0 is the
+	// library default, an eighth of the total, at least 1.
+	MaxConnectionsPerSource, MaxAssociationsPerSource int
 	// Log receives every event; nil discards them.
 	Log func(types.ServerEvent)
 	// Metrics, when set, also receives every callback (the --debug trace).
@@ -221,6 +225,12 @@ func (st *Station) serverOptions() ([]server.Option, error) {
 	}
 	if st.opts.MaxConnections != 0 {
 		opts = append(opts, server.WithMaxConnections(st.opts.MaxConnections))
+	}
+	if st.opts.MaxConnectionsPerSource != 0 {
+		opts = append(opts, server.WithMaxConnectionsPerSource(st.opts.MaxConnectionsPerSource))
+	}
+	if st.opts.MaxAssociationsPerSource != 0 {
+		opts = append(opts, server.WithMaxAssociationsPerSource(st.opts.MaxAssociationsPerSource))
 	}
 	if st.opts.Auth != nil {
 		opts = append(opts, server.WithSecureAuthentication(server.SecureAuth{

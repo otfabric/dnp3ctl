@@ -1,5 +1,33 @@
 # dnp3ctl Releases
 
+## v0.18.0
+
+**Date:** 2026-12-06
+**Previous release:** v0.17.2
+
+Moves to go-dnp3 v1.25.0 (was v1.23.0) and adds `--max-sessions-per-source` and `--max-masters-per-source` to `server start`.
+
+### Breaking
+
+- `server start`: one source, an IPv4 address or an IPv6 /64, holds at most an eighth of `--max-sessions` connections, at least 1: 2 of the default 16. A connection beyond it is closed at once, before its TLS handshake, and logged as refused. Before, one source could hold them all. Who notices: several masters, or a master that opens several connections, on one host, such as a test bench on 127.0.0.1. Raise `--max-sessions-per-source`, up to one below `--max-sessions`.
+- `server start` without `masters` in the configuration: the frames of one source make at most 2 associations, one per master link address, of the 16 the outstation keeps. The frame of a further master from that source is dropped. An association whose master has had no live connection from its source for the library's idle age, at least 1 minute, gives its place when a new master needs one; its buffered events are dropped. Before, an association lasted until the outstation stopped, and one source could take every place. Who notices: more than 2 master addresses on one host without `masters`. Raise `--max-masters-per-source`, or list the masters with `masters`: their associations exist from the start, and no share applies to them.
+- `server start --serial`: the serial line counts as one connection of `--max-sessions`, from one source. One line per process is always served.
+- `server start --udp`: an association is charged to the source of the datagram whose frame made it, its sender's address.
+
+### Added
+
+- `server start --max-sessions-per-source` (`DNP3CTL_MAX_SESSIONS_PER_SOURCE`) and `--max-masters-per-source` (`DNP3CTL_MAX_MASTERS_PER_SOURCE`): the shares of one source (go-dnp3 `WithMaxConnectionsPerSource`, `WithMaxAssociationsPerSource`). A value that is not below its total is refused at start (exit 3).
+
+### Changed
+
+- Built on go-dnp3 v1.24.0, v1.24.1 and v1.25.0 (go-dnp3 RELEASE.md). v1.25.0 closes GHSA-h3m2-47m3-f384: one source could take every connection and association place of an outstation. v1.24.0 runs the `Close` of the serial port and of the listeners off its caller, within the 5 s close bound, so a blocking `Close` no longer holds a stop. With `--debug`, a client command's trace now writes a request's `->` line before the `<-` lines of its response.
+
+### Tests
+
+- `TestServer/per-source_share`: three connections from 127.0.0.1, the third closed with the default share and kept with `--max-sessions-per-source 3`. `TestServer/invalid`: a share not below its total exits 3.
+
+---
+
 ## v0.17.2
 
 **Date:** 2026-12-05
