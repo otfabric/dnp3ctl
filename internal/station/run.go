@@ -196,6 +196,7 @@ func check(cfg *config.ServerConfig) (*plan, error) {
 	c, t, r, k := dnp.LinkSettings(cfg.LinkConfig)
 	return &plan{models: models, allow: allow, peer: peer, dial: dial, fixed: cfg.UDPFixed, opts: Options{
 		Link: server.Link{Confirmed: c, Timeout: t, Retries: r, KeepAlive: k}, Auth: user, TLS: tc, MaxConnections: int(cfg.MaxSessions),
+		MaxConnectionsPerSource: int(cfg.MaxSessionsPerSource), MaxAssociationsPerSource: int(cfg.MaxMastersPerSource),
 		AuthReplyTimeout: time.Duration(cfg.SAReplyTimeout) * time.Millisecond, StatisticsClass: cfg.SAStatisticsClass, StatisticsThreshold: cfg.SAStatisticsEvery,
 		Thresholds: thresholds, NoAggressive: cfg.SANoAggressive, ExpectedKeyChangeInterval: time.Duration(cfg.SAExpectedKeyInterval) * time.Second,
 		ExpectedKeyChangeCount: cfg.SAExpectedKeyCount, MaxKeyStatusRequests: int(cfg.SAMaxKeyStatus),

@@ -738,6 +738,8 @@ The events are written by a goroutine of their own, so that a stdout that does n
 | `--tls-ca` | With a `tls://` `--dial`: verify the master's certificate against this CA (the system roots by default); `--tls-cert` and `--tls-key` are then the certificate presented to the master, and optional |
 | `--allow` | Only accept clients from these addresses or CIDR prefixes (TCP and TLS) |
 | `--max-sessions` | Maximum number of simultaneous connections (default 16) |
+| `--max-sessions-per-source` | Maximum simultaneous connections from one source, an IPv4 address or an IPv6 /64, below `--max-sessions` (default an eighth of it, at least 1: 2 of 16) |
+| `--max-masters-per-source` | Without `masters` in the configuration: maximum master link addresses whose frames from one source make an association, below 16 (default 2); with `masters` it has no effect |
 | `--sa-reply-timeout`, `--sa-statistics-class`, `--sa-statistics-threshold` | With secure authentication: how long a challenge waits for its reply (default 2000 ms, IEEE 1815-2012 clause 7.6.1.4.1), and the class (default 1) and threshold of security statistic events: the increments between two events of every statistic, 1-65535 (by default each statistic's own of Table 7-6) |
 | `--sa-threshold` | With secure authentication: the event threshold of single statistics, `index=threshold` (index 0-17 of Table 7-6, threshold 1-65535), comma-separated; they also step the maxima the outstation acts on, such as Max Error Messages Sent |
 | `--sa-no-aggressive` | With secure authentication: refuse aggressive mode requests (error 4) |
@@ -835,9 +837,11 @@ dnp3ctl client read --object g30v5
 | **DNP3CTL_MASTER_LISTEN** | string | Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert and --tls-key; mutually exclusive with --url and --ip | `--listen` |  |
 | **DNP3CTL_MAX_CONTROLS** | uint16 | **server start**: Controls one request may carry; the others are answered TOO_MANY_OBJS (0 = 16) | `--max-controls` |  |
 | **DNP3CTL_MAX_FRAGMENT** | uint16 | Largest response fragment to reassemble, in octets, 249-65535 (0 = 2048; below 2048 is outside IEEE 1815-2012 clause 4.3 Rule 3) | `--max-fragment` |  |
+| **DNP3CTL_MAX_MASTERS_PER_SOURCE** | uint16 | **server start**: Without masters in the configuration: maximum master link addresses whose frames from one source (an IPv4 address or an IPv6 /64) make an association, below 16 (0 = 2); with masters configured it has no effect | `--max-masters-per-source` |  |
 | **DNP3CTL_MAX_REQUEST_FRAGMENT** | uint16 | Largest request fragment to send, in octets, at least 249 (0 = no limit); a request that does not fit is refused, file blocks are sized to fit | `--max-request-fragment` |  |
 | **DNP3CTL_MAX_RX_FRAGMENT** | uint16 | **server start**: Largest request fragment to reassemble, in octets, at least 249 (0 = 2048) | `--max-rx-fragment` |  |
 | **DNP3CTL_MAX_SESSIONS** | uint16 | **server start**: Maximum number of simultaneous connections (0 = 16) | `--max-sessions` |  |
+| **DNP3CTL_MAX_SESSIONS_PER_SOURCE** | uint16 | **server start**: Maximum simultaneous connections from one source (an IPv4 address or an IPv6 /64), below --max-sessions (0 = an eighth of it, at least 1) | `--max-sessions-per-source` |  |
 | **DNP3CTL_MAX_TX_FRAGMENT** | uint16 | **server start**: Largest response fragment to send, in octets, at least 249 (0 = 2048) | `--max-tx-fragment` |  |
 | **DNP3CTL_NO_ACK** | bool | **client freeze**: Send the no-acknowledgement form (IMMED_FREEZE_NR, FREEZE_CLEAR_NR): no response | `--no-ack` |  |
 | **DNP3CTL_NO_RECONNECT** | bool | **client monitor**: Exit when the connection is lost instead of reconnecting | `--no-reconnect` |  |
