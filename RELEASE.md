@@ -1,5 +1,18 @@
 # dnp3ctl Releases
 
+## v0.18.1
+
+**Date:** 2026-12-12
+**Previous release:** v0.18.0
+
+No command or flag is added or changed.
+
+### Changed
+
+- Built on go-serial v0.7.0 (was v0.5.0) (go-serial RELEASE.md, v0.6.0 and v0.7.0). This reaches DNP3 over a serial link (`--serial`). Both go-serial releases are additive, and the tool opens the port with go-serial's defaults (no flow control), so a serial link behaves as before. On Linux, opening the port also reads the driver's error counters once (`TIOCGICOUNT`), ignoring a port that keeps none.
+
+---
+
 ## v0.18.0
 
 **Date:** 2026-12-06
