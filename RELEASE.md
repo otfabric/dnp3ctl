@@ -1,5 +1,18 @@
 # dnp3ctl Releases
 
+## v0.18.2
+
+**Date:** 2026-12-15
+**Previous release:** v0.18.1
+
+No command or flag is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.26.0 (was v1.25.0) (go-dnp3 RELEASE.md, v1.26.0). go-dnp3 now reports framing and decode errors on a goroutine and queue of their own, so a peer that sends malformed frames cannot crowd out the other observations. With `--debug`, a `framing error` or `undecodable` line can therefore appear a little before or after the frame lines around it; each line is still written whole. An outstation of `dnp3ctl server start` that serves any master (no master addresses configured) no longer reclaims the association of a master while a call into its handler is still running; the outstation's own handler returns promptly, so this changes nothing in practice.
+
+---
+
 ## v0.18.1
 
 **Date:** 2026-12-12
