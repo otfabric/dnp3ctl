@@ -1,5 +1,18 @@
 # dnp3ctl Releases
 
+## v0.18.3
+
+**Date:** 2026-12-15
+**Previous release:** v0.18.2
+
+No command or flag is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.26.1 (was v1.26.0) (go-dnp3 RELEASE.md, v1.26.1). That release changes no library code: it moves go-dnp3's interoperability evidence to dnp3-interop v0.13.2 and corrects its SECURITY.md. The tool behaves as before.
+
+---
+
 ## v0.18.2
 
 **Date:** 2026-12-15
