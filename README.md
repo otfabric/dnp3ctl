@@ -335,7 +335,7 @@ Every `dnp3ctl client` command takes the outstation as a URL, as an address and 
 | `--ip host [--port n]` | TCP on port 20000 or `n`; TLS when a `--tls…` flag is given |
 | `--listen host[:port]` | Waits for the outstation to connect: the dual end point (IEEE 1815-2012 annex A.3), for outstations behind a firewall or on a dial-out link. Port 20000 or `--port` when `--listen` names none (`:20000` listens on every interface); TLS when a `--tls…` flag is given |
 
-**The outstation connects (dual end point).** With `--listen` dnp3ctl opens the port, waits up to `--timeout` (default 10 s) for the outstation to connect, and closes the port when the command ends; `client monitor` waits for the outstation again whenever the connection is lost. The result's `target` is the address the outstation connected from. Over TLS dnp3ctl is the TLS **server**: `--tls-cert` and `--tls-key` are its server certificate, and `--tls-ca` requires the outstation to present a certificate of that CA (`--tls-server-name` does not apply). An outstation that does not connect in time ends the command with exit code 4. See [SECURITY.md](SECURITY.md#the-outstation-connects-dual-end-point).
+**The outstation connects (dual end point).** With `--listen` dnp3ctl opens the port, waits up to `--timeout` (default 10 s) for the outstation to connect, and closes the port when the command ends; `client monitor` waits for the outstation again whenever the connection is lost. The result's `target` is the address the outstation connected from. Over TLS dnp3ctl is the TLS **server**: `--tls-cert` and `--tls-key` are its server certificate, and `--tls-ca`, which is required, makes the outstation present a certificate of that CA (`--tls-server-name` does not apply): a TLS server has no system roots to verify its client with, so `--listen` over TLS without `--tls-ca` exits 3 and does not listen. An outstation that does not connect in time ends the command with exit code 4. See [SECURITY.md](SECURITY.md#the-outstation-connects-dual-end-point).
 
 ```console
 # Wait on port 20000 for the outstation, then run an integrity poll
@@ -360,7 +360,7 @@ dnp3ctl client monitor --listen 10.0.0.1:19999 --tls-cert scada.pem --tls-key sc
 | Flag | Meaning |
 |---|---|
 | `--tls` | Use TLS with `--ip` (a `tls://` URL implies it) |
-| `--tls-ca` | PEM file with the CA certificates to verify the outstation with; the system roots by default |
+| `--tls-ca` | PEM file with the CA certificates to verify the outstation with; the system roots by default, and required with `--listen` |
 | `--tls-cert`, `--tls-key` | PEM files with the client certificate and its key, for an outstation that authenticates its masters |
 | `--tls-server-name` | The name to verify the outstation's certificate against, when it is not the host you connect to |
 
@@ -368,7 +368,7 @@ dnp3ctl client monitor --listen 10.0.0.1:19999 --tls-cert scada.pem --tls-key sc
 dnp3ctl client poll --url tls://rtu.example.net --tls-ca ca.pem --tls-cert scada.pem --tls-key scada.key
 ```
 
-The outstation's certificate is always verified; there is no option to turn that off (`--tls-insecure` was removed in v0.13.0). For an outstation with a self-signed certificate, or one of a private CA, pass that certificate or CA with `--tls-ca`.
+The outstation's certificate is always verified, with `--listen` too; there is no option to turn that off (`--tls-insecure` was removed in v0.13.0). For an outstation with a self-signed certificate, or one of a private CA, pass that certificate or CA with `--tls-ca`.
 
 **Secure Authentication v5.** An outstation that runs SAv5 challenges critical requests. Give dnp3ctl its **update key**, with which dnp3ctl negotiates the session keys (session key change), or, for an outstation without key change, a **pre-shared session key**. Keys are hex, in a file or in the environment; they are **never** accepted on the command line, where they would end up in the shell history and the process list. Give one kind of key, not both.
 
@@ -834,7 +834,7 @@ dnp3ctl client read --object g30v5
 | **DNP3CTL_MANAGE_FUNCTION** | string | **client manage**: Management function: initialize-data, initialize-application, start-application, stop-application, save-configuration or activate-config | `--function` |  |
 | **DNP3CTL_MASTER** | uint16 | every client command: Link address of this master; **discover**: Link address the probe is sent from | `--master` | 1 |
 | **DNP3CTL_MASTER_IPS** | strings | **server start**: Only answer masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP: other connections are closed, other datagrams ignored (default: any) | `--master-ips` |  |
-| **DNP3CTL_MASTER_LISTEN** | string | Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert and --tls-key; mutually exclusive with --url and --ip | `--listen` |  |
+| **DNP3CTL_MASTER_LISTEN** | string | Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert, --tls-key and --tls-ca; mutually exclusive with --url and --ip | `--listen` |  |
 | **DNP3CTL_MAX_CONTROLS** | uint16 | **server start**: Controls one request may carry; the others are answered TOO_MANY_OBJS (0 = 16) | `--max-controls` |  |
 | **DNP3CTL_MAX_FRAGMENT** | uint16 | Largest response fragment to reassemble, in octets, 249-65535 (0 = 2048; below 2048 is outside IEEE 1815-2012 clause 4.3 Rule 3) | `--max-fragment` |  |
 | **DNP3CTL_MAX_MASTERS_PER_SOURCE** | uint16 | **server start**: Without masters in the configuration: maximum master link addresses whose frames from one source (an IPv4 address or an IPv6 /64) make an association, below 16 (0 = 2); with masters configured it has no effect | `--max-masters-per-source` |  |
@@ -900,7 +900,7 @@ dnp3ctl client read --object g30v5
 | **DNP3CTL_TIME_METHOD** | string | **client time-sync**: Procedure: lan (RECORD_CURRENT_TIME, then the time of that request), non-lan (DELAY_MEASURE, then the time corrected by the delay), write (the time of --time, without correction) or clear-need-time (clear NEED_TIME, IIN1.4, without setting the time) | `--method` | lan |
 | **DNP3CTL_TIME_SYNC** | string | **client monitor**: What to do when the outstation asks for the time (NEED_TIME): auto (LAN procedure over TCP, TLS and UDP, non-LAN over serial), lan, non-lan, clear-need-time (clear the indication only) or none | `--time-sync` |  |
 | **DNP3CTL_TLS** | bool | Use TLS with --ip (implied by a tls:// URL) | `--tls` |  |
-| **DNP3CTL_TLS_CA** | string | every client command: PEM file with the CA certificates to verify the outstation with (default: system roots); **server start**: With a tls:// --dial: PEM file with the CA certificates to verify the master with (default: system roots) | `--tls-ca` |  |
+| **DNP3CTL_TLS_CA** | string | every client command: PEM file with the CA certificates to verify the outstation with (default: system roots; required with --listen over TLS); **server start**: With a tls:// --dial: PEM file with the CA certificates to verify the master with (default: system roots) | `--tls-ca` |  |
 | **DNP3CTL_TLS_CERT** | string | every client command: PEM file with the own certificate (client authentication); **server start**: PEM file with the server certificate; with --tls-key it makes the server a TLS server (with a tls:// --dial: the certificate presented to the master) | `--tls-cert` |  |
 | **DNP3CTL_TLS_CLIENT_CA** | string | **server start**: PEM file with the CA certificates masters must present a certificate of (mutual TLS) | `--tls-client-ca` |  |
 | **DNP3CTL_TLS_KEY** | string | every client command, **server start**: PEM file with the private key of --tls-cert | `--tls-key` |  |

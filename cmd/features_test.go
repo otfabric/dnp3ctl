@@ -5,16 +5,20 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/hex"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/otfabric/go-dnp3/secauth"
 
+	"github.com/otfabric/dnp3ctl/internal/dnp"
 	"github.com/otfabric/dnp3ctl/internal/station"
 	"github.com/otfabric/dnp3ctl/internal/stationtest"
 	"github.com/otfabric/dnp3ctl/internal/types"
@@ -176,6 +180,33 @@ func TestDualEndPoint(t *testing.T) {
 		// A CA file without certificates.
 		run(t, "client", "poll", "--listen", ":"+port, "--tls-cert", certs.ServerCert, "--tls-key", certs.ServerKey, "--tls-ca", model).
 			want(t, 3).errHas(t, "no certificates found")
+		// Without --tls-ca the outstation's certificate could not be verified: refused
+		// before anything listens.
+		run(t, "client", "poll", "--listen", ":"+port, "--tls-cert", certs.ServerCert, "--tls-key", certs.ServerKey).
+			want(t, 3).errHas(t, "--tls-ca")
+		// An outstation that presents no certificate is not taken.
+		pool, err := dnp.CertPool(certs.CA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				case <-time.After(20 * time.Millisecond):
+				}
+				if c, err := tls.Dial("tcp", "127.0.0.1:"+port, &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}); err == nil {
+					_ = c.Close()
+				}
+			}
+		})
+		run(t, "client", "poll", "--listen", "127.0.0.1:"+port, "--tls-cert", certs.ServerCert, "--tls-key", certs.ServerKey, "--tls-ca", certs.CA, "--timeout", "1000").
+			want(t, 4)
+		close(done)
+		wg.Wait()
 	})
 
 	t.Run("the outstation does not connect", func(t *testing.T) {

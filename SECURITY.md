@@ -38,7 +38,7 @@ Plain DNP3 carries no encryption, and without Secure Authentication no authentic
 
 `dnp3ctl` supports DNP3 over TLS (IEEE 1815-2012 Annex B, IEC 62351-3): `tls://` URLs with `--tls-ca`, and `--tls-cert` / `--tls-key` for mutual authentication; the server takes `--tls-cert`, `--tls-key` and `--tls-client-ca`. TLS 1.2 is the minimum.
 
-- The outstation's certificate is always verified, against `--tls-ca` or the system roots; nothing turns that off. For a self-signed outstation, pass its certificate (or the CA that signed it) with `--tls-ca`. `--tls-insecure` and `DNP3CTL_TLS_INSECURE` were removed in v0.13.0: either one is now an error that names `--tls-ca`
+- The outstation's certificate is always verified, against `--tls-ca` or the system roots; nothing turns that off. With `--listen` dnp3ctl is the TLS server, which has no system roots to verify its client with: there `--tls-ca` is required, and without it the command exits 3 and does not listen. For a self-signed outstation, pass its certificate (or the CA that signed it) with `--tls-ca`. `--tls-insecure` and `DNP3CTL_TLS_INSECURE` were removed in v0.13.0: either one is now an error that names `--tls-ca`
 - Private keys are read from the files you name and are never written or printed. Keep them readable by you alone
 
 ### Secure Authentication v5
@@ -63,7 +63,7 @@ Keys are handled as follows:
 With `client … --listen` dnp3ctl waits for an outstation to connect to it (IEEE 1815-2012 annex A.3), and with `server start --dial` the simulated outstation connects to its master. A listening master takes the **first connection** that arrives on its port as the outstation, and a dialing outstation serves whoever answers at the address:
 
 - Listen on the interface the outstation comes from (`--listen 10.0.0.1`), not on every interface, and only for as long as the command runs (it closes the port when it ends)
-- Use TLS where the network is not trusted: `--listen` with `--tls-cert`, `--tls-key` and `--tls-ca`, so that the outstation must present a certificate of that CA; `server start --dial tls://…` verifies the master's certificate against `--tls-ca` (the system roots by default) and presents `--tls-cert` when given
+- Use TLS where the network is not trusted: `--listen` with `--tls-cert`, `--tls-key` and `--tls-ca` (required over TLS), so that the outstation must present a certificate of that CA; `server start --dial tls://…` verifies the master's certificate against `--tls-ca` (the system roots by default) and presents `--tls-cert` when given
 - Link addresses still apply: a connection from a station with another link address gets no answer, and Secure Authentication works as on a connection the master makes
 
 ### File Transfer Credentials

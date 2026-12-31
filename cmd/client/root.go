@@ -31,7 +31,7 @@ serial:///dev/ttyUSB0) or as --ip with --port, and the link addresses as --maste
 master, default 1) and --outstation (default 10): they must match what the outstation is
 configured with, or it does not answer. With --listen the master does not connect: it
 waits for the outstation to connect to it (the dual end point), on TCP or, with the TLS
-flags, as a TLS server.
+flags, as a TLS server that verifies the outstation's certificate against --tls-ca.
 
 Secure Authentication v5 is enabled by the update key in --sa-update-key-file (or
 DNP3CTL_SA_UPDATE_KEY), or by a pre-shared session key in --sa-key-file (or

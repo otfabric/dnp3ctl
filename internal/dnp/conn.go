@@ -240,11 +240,15 @@ func ServerTLS(cert, key, clientCA string) (*tls.Config, error) {
 }
 
 // ListenTLS builds the TLS configuration of --listen: the master is the TLS server of the
-// connection the outstation makes, and --tls-ca verifies the outstation's certificate.
+// connection the outstation makes, and --tls-ca verifies the outstation's certificate. It
+// is required: a TLS server has no system roots to verify a client with, and without it
+// any peer would be taken as the outstation.
 func ListenTLS(cfg config.TLSConfig) (*tls.Config, error) {
 	switch {
 	case cfg.Cert == "" || cfg.Key == "":
 		return nil, fmt.Errorf("TLS with --listen needs --tls-cert and --tls-key: the master is the TLS server of the connection")
+	case cfg.CACert == "":
+		return nil, fmt.Errorf("TLS with --listen needs --tls-ca: the outstation's certificate is always verified, against the CA certificates of --tls-ca")
 	case cfg.ServerName != "":
 		return nil, fmt.Errorf("--tls-server-name does not apply to --listen; --tls-ca makes the outstation present a certificate of that CA")
 	}

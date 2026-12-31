@@ -6,7 +6,7 @@ package config
 // IEC 62351-3). They apply to tls:// URLs, or to --ip when --tls is set.
 type TLSConfig struct {
 	TLS        bool   `env:"DNP3CTL_TLS" desc:"Use TLS with --ip (implied by a tls:// URL)" flag:"tls"`
-	CACert     string `env:"DNP3CTL_TLS_CA" desc:"PEM file with the CA certificates to verify the outstation with (default: system roots)" flag:"tls-ca"`
+	CACert     string `env:"DNP3CTL_TLS_CA" desc:"PEM file with the CA certificates to verify the outstation with (default: system roots; required with --listen over TLS)" flag:"tls-ca"`
 	Cert       string `env:"DNP3CTL_TLS_CERT" desc:"PEM file with the own certificate (client authentication)" flag:"tls-cert"`
 	Key        string `env:"DNP3CTL_TLS_KEY" desc:"PEM file with the private key of --tls-cert" flag:"tls-key"`
 	ServerName string `env:"DNP3CTL_TLS_SERVER_NAME" desc:"Name to verify the outstation certificate against (default: the host)" flag:"tls-server-name"`
@@ -58,7 +58,7 @@ type ConnConfig struct {
 	URL                string `env:"DNP3CTL_URL" desc:"Outstation URL: tcp://host[:port], tls://host[:port], udp://host[:port] or serial:///dev/ttyUSB0 (ports default to 20000, and 19999 for tls); mutually exclusive with --ip/--port" flag:"url"`
 	IP                 string `env:"DNP3CTL_IP" desc:"Outstation IP address or host name, over TCP (used when --url is not set)" flag:"ip"`
 	Port               uint16 `env:"DNP3CTL_PORT" desc:"Outstation TCP port (used when --url is not set), or the port of --listen" flag:"port"`
-	Listen             string `env:"DNP3CTL_MASTER_LISTEN" desc:"Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert and --tls-key; mutually exclusive with --url and --ip" flag:"listen"`
+	Listen             string `env:"DNP3CTL_MASTER_LISTEN" desc:"Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert, --tls-key and --tls-ca; mutually exclusive with --url and --ip" flag:"listen"`
 	SourceAddress      string `env:"DNP3CTL_SOURCE_ADDRESS" desc:"Local IP address to connect from, over tcp://, tls:// and udp:// (default: chosen by the operating system), for a host with several interfaces or an outstation that accepts known master addresses only" flag:"source-address"`
 	UDPLocalPort       uint16 `env:"DNP3CTL_UDP_LOCAL_PORT" desc:"With udp:// URLs: send from this local UDP port, for outstations that answer only a configured master endpoint (often 20000); 0 = any free port" flag:"udp-local-port"`
 	Timeout            uint32 `env:"DNP3CTL_TIMEOUT" desc:"Timeout in milliseconds for connecting and for each request, retries included (0 = 10000)" flag:"timeout"`
