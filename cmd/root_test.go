@@ -30,7 +30,7 @@ func TestVersionHelpAndUsage(t *testing.T) {
 	run(t, "client", "file").want(t, 0).has(t, "ls", "info", "get", "put", "rm")
 	run(t, "client", "unsolicited").want(t, 0).has(t, "enable", "disable")
 	run(t, "server").want(t, 0).has(t, "start", "generate-config")
-	run(t, "client", "operate", "--help").want(t, 0).has(t, "THIS CHANGES THE PROCESS", "DNP3CTL_URL", "--mode", "--sa-key-file")
+	run(t, "client", "operate", "--yes", "--help").want(t, 0).has(t, "THIS CHANGES THE PROCESS", "DNP3CTL_URL", "--mode", "--sa-key-file")
 
 	run(t, "nope").want(t, 2).errHas(t, `error: unknown command "nope"`)
 	run(t, "client", "nope").want(t, 2)
@@ -124,12 +124,12 @@ func TestCompletion(t *testing.T) {
 	}{
 		{[]string{"client", "poll", "--format", ""}, []string{"json", "table", "text"}},
 		{[]string{"client", "poll", "--mode", ""}, []string{"class", "event", "integrity"}},
-		{[]string{"client", "operate", "--type", ""}, []string{"analog", "crob"}},
-		{[]string{"client", "operate", "--mode", ""}, []string{"direct", "direct-no-ack", "sbo"}},
-		{[]string{"client", "operate", "--op", "latch"}, []string{"latch-on", "latch-off"}},
+		{[]string{"client", "operate", "--yes", "--type", ""}, []string{"analog", "crob"}},
+		{[]string{"client", "operate", "--yes", "--mode", ""}, []string{"direct", "direct-no-ack", "sbo"}},
+		{[]string{"client", "operate", "--yes", "--op", "latch"}, []string{"latch-on", "latch-off"}},
 		{[]string{"client", "read", "--object", "g30v"}, []string{"g30v1", "g30v5", "g30v6"}},
-		{[]string{"client", "time-sync", "--method", ""}, []string{"lan", "non-lan", "write"}},
-		{[]string{"client", "restart", "--type", ""}, []string{"cold", "warm"}},
+		{[]string{"client", "time-sync", "--yes", "--method", ""}, []string{"lan", "non-lan", "write"}},
+		{[]string{"client", "restart", "--yes", "--type", ""}, []string{"cold", "warm"}},
 		{[]string{"client", "attributes", "--variation", "manu"}, []string{"manufacturer"}},
 		{[]string{"client", "poll", "--parity", ""}, []string{"none", "even", "odd"}},
 		{[]string{"client", "poll", "--sa-mac", "hmac-sha256"}, []string{"hmac-sha256-16", "hmac-sha256-8"}},
@@ -180,6 +180,14 @@ func TestFlagsDocumentTheirEnvironment(t *testing.T) {
 					return
 				}
 				i := strings.Index(f.Usage, "[env: ")
+				// The confirmation of a change to the outstation is given on each command line:
+				// --yes has no environment variable, by design.
+				if f.Name == "yes" {
+					if i >= 0 {
+						t.Errorf("%s --yes has an environment variable", c.CommandPath())
+					}
+					return
+				}
 				if i < 0 {
 					t.Errorf("%s --%s has no environment variable", c.CommandPath(), f.Name)
 					return
@@ -306,8 +314,8 @@ func TestServer(t *testing.T) {
 			return run(t, append([]string{"client", "ping", "--count", "1", "--timeout", "300"}, target...)...).code == 0
 		})
 		run(t, append([]string{"client", "poll"}, target...)...).want(t, 0).has(t, "12 objects")
-		run(t, append([]string{"client", "operate", "--type", "crob", "--index", "1", "--op", "latch-on"}, target...)...).want(t, 0)
-		run(t, append([]string{"client", "time-sync"}, target...)...).want(t, 0)
+		run(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on"}, target...)...).want(t, 0)
+		run(t, append([]string{"client", "time-sync", "--yes"}, target...)...).want(t, 0)
 		// A second server cannot take the port.
 		run(t, "server", "start", "--listen", "127.0.0.1", "--port", port, "--duration", "1").want(t, 4).errHas(t, "error: cannot listen")
 		stop()
@@ -434,9 +442,9 @@ func TestServer(t *testing.T) {
 		eventually(t, "the server to answer", func() bool {
 			return run(t, append([]string{"client", "ping", "--count", "1", "--timeout", "300"}, target...)...).code == 0
 		})
-		run(t, append([]string{"client", "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct"}, target...)...).want(t, 6)
-		run(t, append([]string{"client", "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--sa-update-key-file", keyFile}, target...)...).want(t, 0)
-		run(t, append([]string{"client", "operate", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "sbo", "--sa-update-key-file", keyFile, "--sa-aggressive"}, target...)...).
+		run(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct"}, target...)...).want(t, 6)
+		run(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--sa-update-key-file", keyFile}, target...)...).want(t, 0)
+		run(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "sbo", "--sa-update-key-file", keyFile, "--sa-aggressive"}, target...)...).
 			want(t, 0).has(t, "SUCCESS")
 		run(t, append([]string{"client", "read", "--object", "g121v1", "--range", "12-13"}, target...)...).want(t, 0).has(t, "(successful authentications)", "(session key changes)")
 		stop()
@@ -487,7 +495,7 @@ func TestServer(t *testing.T) {
 				}
 				run(t, append([]string{"client", "poll", "--outstation", "12", "--timeout", "1000", "--response-timeout", "300"}, target...)...).want(t, 5)
 				// A broadcast reaches both.
-				run(t, append([]string{"client", "freeze", "--broadcast", "no-confirm", "--no-ack"}, target...)...).want(t, 0)
+				run(t, append([]string{"client", "freeze", "--yes", "--broadcast", "no-confirm", "--no-ack"}, target...)...).want(t, 0)
 				eventually(t, "both outstations to log the broadcast freeze", func() bool {
 					seen := frozen()
 					return seen[10] && seen[11]

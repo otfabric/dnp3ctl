@@ -256,7 +256,7 @@ func TestCommandsAgainstReferenceOutstations(t *testing.T) {
 					continue
 				}
 				idx := strconv.Itoa(int(p.Index))
-				r := dnp3ctl(t, append([]string{"client", "operate", "--type", "crob", "--index", idx, "--op", "latch-on", "--mode", "direct"}, target...)...)
+				r := dnp3ctl(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", idx, "--op", "latch-on", "--mode", "direct"}, target...)...)
 				if r.code != 0 || !strings.Contains(r.stdout, "SUCCESS") {
 					t.Errorf("operate crob %s: exit code %d\n%s%s", idx, r.code, r.stdout, r.stderr)
 					break
@@ -268,14 +268,14 @@ func TestCommandsAgainstReferenceOutstations(t *testing.T) {
 				break
 			}
 
-			if r := dnp3ctl(t, append([]string{"client", "time-sync"}, target...)...); r.code != 0 {
+			if r := dnp3ctl(t, append([]string{"client", "time-sync", "--yes"}, target...)...); r.code != 0 {
 				t.Errorf("time-sync: exit code %d\n%s%s", r.code, r.stdout, r.stderr)
 			}
 			if r := dnp3ctl(t, append([]string{"client", "ping", "--count", "2", "--interval", "100"}, target...)...); r.code != 0 {
 				t.Errorf("ping: exit code %d\n%s%s", r.code, r.stdout, r.stderr)
 			}
 			// A refusal of the outstation is exit code 6: an object it does not have.
-			if r := dnp3ctl(t, append([]string{"client", "operate", "--type", "crob", "--index", "999", "--op", "latch-on", "--mode", "direct"}, target...)...); r.code != 6 {
+			if r := dnp3ctl(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "999", "--op", "latch-on", "--mode", "direct"}, target...)...); r.code != 6 {
 				t.Errorf("operate of an index the outstation does not have: exit code %d, want 6\n%s%s", r.code, r.stdout, r.stderr)
 			}
 		})

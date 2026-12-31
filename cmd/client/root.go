@@ -11,6 +11,7 @@ import (
 	"github.com/otfabric/dnp3ctl/internal/cli"
 	"github.com/otfabric/dnp3ctl/internal/config"
 	"github.com/otfabric/dnp3ctl/internal/dnp"
+	"github.com/otfabric/dnp3ctl/internal/errs"
 	"github.com/otfabric/dnp3ctl/internal/format"
 	"github.com/otfabric/dnp3ctl/internal/runner"
 )
@@ -116,6 +117,23 @@ func connCompletion(cmd *cobra.Command) {
 	}
 	_ = cmd.MarkFlagFilename("sa-key-file")
 	objectCompletion(cmd)
+}
+
+// yesFlag gives cmd, a command that changes the outstation, the --yes that confirms it. It
+// has no environment variable: the confirmation is on the command line of each invocation.
+func yesFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("yes", false, "Confirm the change to the outstation: without it the command exits 2 and sends nothing")
+}
+
+// confirmed is validate of a command with yesFlag, preceded by the check that --yes was
+// given: without it nothing is validated nor sent, and the command exits 2.
+func confirmed(cmd *cobra.Command, validate func() error) func() error {
+	return func() error {
+		if yes, err := cmd.Flags().GetBool("yes"); err != nil || !yes {
+			return errs.New(errs.KindUsage, errs.CodeConfirmationRequired, cmd.CommandPath()+" changes the outstation: pass --yes to confirm", err)
+		}
+		return validate()
+	}
 }
 
 // wire loads cfg from the environment, binds its flags to cmd and registers completions.

@@ -5,23 +5,45 @@
 **Date:** 2026-12-31
 **Previous release:** v0.18.4
 
-Hardening: tests, platforms and documents. No command or flag is added; two error cases change, both toward the documented contract.
+Hardening: tests, platforms, documents, and the findings of a security review. **Breaking for scripts**, twice: the commands that change an outstation need `--yes`, and `client … --listen` over TLS needs `--tls-ca`. Otherwise no command or flag is added; the other changes bring behaviour to the documented contract.
 
 ### Changed
 
+- **Commands that change an outstation need `--yes`** (breaking), as the OT Fabric CLI standard requires of state-changing commands. Without it they exit 2 (kind `usage`, new code `confirmation_required`) and send nothing. **Add `--yes` to scripts that call these commands.** The flag has no environment variable. Every other client command only reads and needs none.
+
+  | Command | Needs `--yes` |
+  |---|---|
+  | `client operate`, `client freeze` (broadcasts included) | always |
+  | `client time-sync`, `client restart`, `client clear-restart` | always |
+  | `client unsolicited enable`, `client unsolicited disable`, `client assign-class` | always |
+  | `client write-attribute`, `client write-deadband`, `client manage` | always |
+  | `client file put`, `client file rm` | always |
+
+- **`client … --listen` over TLS needs `--tls-ca`** (breaking). dnp3ctl is the TLS server of that connection, and a TLS server has no system roots to verify its client with: without `--tls-ca` it asked the outstation for no certificate, so the first peer to connect was taken as the outstation. Now the command exits 3 (`invalid_flag_combination`) and does not listen. The help of `--tls-ca`, README, SECURITY.md and docs/exitcodes.md say so.
+- **`client file get` writes the file to disk as it arrives**, to a temporary file in the directory of the output (`.dnp3ctl-get-*.part`; in the temporary directory of the system for `--output -`), and renames it to the output once the transfer completed; a transfer that does not complete removes it. Memory no longer grows with the file, also when the outstation announces no size. Exit codes, the refusal of an existing output without `--force`, and an existing file left alone by a failed transfer are unchanged; with `--force` the output is replaced by a new file (mode 0600) rather than truncated and rewritten.
+- **`server start`, files masters write** (`uploads.accept`): a file has one write or append at a time, and another open of it for writing or appending, or a delete of it, is answered with FILE_LOCKED while it is written; an append to a file of the model counts that file's octets toward `uploads.max_bytes` from the open, and is answered with PERMISSION_DENIED when they do not fit (before, the octets copied by appends were not counted, and one file could be held in transfer many times over). A file name with spaces before or after it names no file (FILE_NOT_FOUND), as go-dnp3 does not trim the names of the files it holds open. Deleting a file of the model no longer removes a file of the same name from `uploads.dir` that the outstation did not write.
+- **`server start`: `uploads.dir` may not hold the model file or a file of the model given by `path`**: a master's upload could replace it. Such a model is now refused at start with exit code 3.
+- **`server start --dial` with `--master-ips`** connects only to a master whose address, as the name resolves, is among `--master-ips`, as the README says of `--master-ips`. Before, the master of `--dial` was not checked.
+
 - **`client file get` without `--output`** names the local file after the base name of `--path` only when that is a file name in the current directory. A base name of `..` (`--path /records/..`), a drive (`C:x`) or a device of Windows (`NUL`) is now refused with exit code 3 and a request for `--output`, before anything is sent; before, it was tried as a path. An explicit `--output` is used as given.
 - **An environment variable that cannot be parsed** (`DNP3CTL_PORT=banana`) still stops dnp3ctl with exit code 3, and its error now follows `--format json` on the command line: the JSON `error` object on stdout, as docs/exitcodes.md says of every fatal error. Before, it was always the `error:` line on stderr. `server generate-config`, whose `--format` is the format of its model, keeps the line.
+
+### Fixed
+
+- **Text an outstation sends stays on its line on stderr.** The text of an authentication error (g120v7) in a `client monitor` state line, the text of a file status (g70v4) in an error message, the `cause:` lines of `--debug` and the `--debug` frame trace escape control characters and line breaks, so that the outstation's text cannot start a line of its own or control the terminal.
+- **`server start`**: a write that replaced a file a master wrote, and whose name no longer holds one when it completes, is checked against `uploads.max_files` again.
+- A TLS private key (`--tls-key`, client and server) that other users can read gets the same warning on stderr as the key files of secure authentication and the file password.
 
 ### Tests and CI
 
 - The tests now run on linux/arm64, macOS and Windows, as linux/386 (a 32-bit `int`, as on the linux/arm/v7 release target) and on one processor with the e2e suite of the binary, on every pull request; the e2e suite ran nightly only. Windows found two tests that assumed Unix paths or a fast machine; both are fixed.
 - `make interop` runs `client poll`, `read`, `operate`, `time-sync` and `ping` against the outstations of opendnp3 3.1.2, DSC go-dnp3 v0.11.0, cB-Sigma dnp3 v0.3.2 and dnp3py 0.6.0 (dnp3-interop v0.13.3, pinned by digest), on every pull request on amd64 and arm64. Until now dnp3ctl had no test against another implementation of its own.
 - Every test with an outstation, and the test packages as a whole, fail when a goroutine or a file descriptor is left behind (`internal/leakcheck`).
-- New: every client command rejects bad flags, values, combinations and environment variables with the documented exit code and JSON error kind and sends nothing; every example of the README runs against the simulated outstation; keys and passwords from files and the environment appear nowhere in the output, `--debug` included; `client file get` leaves an existing file alone when a transfer is refused or fails.
+- New: every client command rejects bad flags, values, combinations and environment variables with the documented exit code and JSON error kind and sends nothing, and every command that changes an outstation refuses to run without `--yes`; several outstations behind one port keep the client certificate, `--allow` and the share of a source; every example of the README runs against the simulated outstation; keys and passwords from files and the environment appear nowhere in the output, `--debug` included; `client file get` leaves an existing file alone when a transfer is refused or fails.
 
 ### Documentation
 
-- New TESTING.md (what each kind of test shows, the platforms, the interoperability suite), LIMITATIONS.md (scope, verification, resources, platforms) and ARCHITECTURE.md (packages, the flow of a command, goroutines). LIMITATIONS.md records that `client file get` holds a file in memory, and that an outstation that announces no size bounds it by nothing.
+- New TESTING.md (what each kind of test shows, the platforms, the interoperability suite), LIMITATIONS.md (scope, verification, resources, platforms) and ARCHITECTURE.md (packages, the flow of a command, goroutines). LIMITATIONS.md records that a file of an outstation that announces no size is bounded by `--timeout` only (on disk, no longer in memory).
 - The README's answer on tested stacks names the dnp3-interop release of go-dnp3 v1.27.0 (v0.13.2; it named v0.12.1 of go-dnp3 v1.16.0).
 - otfabric/engineering policy 1.12 (was 1.11).
 

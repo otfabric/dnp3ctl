@@ -85,13 +85,13 @@ dnp3ctl client poll --ip 127.0.0.1 --outstation 10
 dnp3ctl client monitor --ip 127.0.0.1 --integrity
 
 # Open a breaker with select-before-operate
-dnp3ctl client operate --ip 127.0.0.1 --type crob --index 0 --op latch-off
+dnp3ctl client operate --ip 127.0.0.1 --type crob --index 0 --op latch-off --yes
 
 # Change a set-point
-dnp3ctl client operate --ip 127.0.0.1 --type analog --index 0 --value 11.2
+dnp3ctl client operate --ip 127.0.0.1 --type analog --index 0 --value 11.2 --yes
 
 # Synchronize its clock
-dnp3ctl client time-sync --ip 127.0.0.1
+dnp3ctl client time-sync --ip 127.0.0.1 --yes
 
 # Which outstations are on this subnet?
 dnp3ctl discover --subnets 192.168.1.0/24
@@ -275,17 +275,17 @@ dnp3ctl [command] [flags]
 dnp3ctl client poll
 dnp3ctl client read
 dnp3ctl client monitor
-dnp3ctl client operate
-dnp3ctl client time-sync
-dnp3ctl client restart
-dnp3ctl client unsolicited enable|disable
-dnp3ctl client assign-class
-dnp3ctl client freeze
+dnp3ctl client operate --yes
+dnp3ctl client time-sync --yes
+dnp3ctl client restart --yes
+dnp3ctl client unsolicited enable|disable --yes
+dnp3ctl client assign-class --yes
+dnp3ctl client freeze --yes
 dnp3ctl client attributes
-dnp3ctl client write-attribute
-dnp3ctl client write-deadband
-dnp3ctl client manage
-dnp3ctl client clear-restart
+dnp3ctl client write-attribute --yes
+dnp3ctl client write-deadband --yes
+dnp3ctl client manage --yes
+dnp3ctl client clear-restart --yes
 dnp3ctl client ping
 dnp3ctl client file ls|info|get|put|rm
 dnp3ctl client objects
@@ -296,6 +296,8 @@ dnp3ctl server generate-config
 dnp3ctl discover
 dnp3ctl version [--json]
 ```
+
+**Commands that change an outstation** (`operate`, `time-sync`, `restart`, `unsolicited enable` and `disable`, `assign-class`, `freeze`, `write-attribute`, `write-deadband`, `manage`, `clear-restart`, `file put` and `file rm`) need **`--yes`**: without it they exit 2 (`confirmation_required`) and send nothing. The flag has no environment variable. Every other client command only reads.
 
 Every command has `--help`, with a description and examples. Some have a shorter name as well: `client integrity` (`poll`), `control` (`operate`), `time` (`time-sync`), `attrs` or `info` (`attributes`), and `client file list` or `dir` (`ls`), `stat` (`info`), `download` (`get`), `upload` (`put`), `delete` or `del` (`rm`).
 
@@ -386,7 +388,7 @@ The outstation's certificate is always verified, with `--listen` too; there is n
 | `--sa-key-change-count` | Change the session keys after this many authentication messages (default 1000, clause 7.6.1.4.4), as well as every `--sa-key-change-interval`; with an update key only |
 
 ```console
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --sa-update-key-file /etc/dnp3/outstation10.update.key
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --sa-update-key-file /etc/dnp3/outstation10.update.key --yes
 
 # The security statistics the outstation keeps for this master (g121v1), by name
 dnp3ctl client read --ip 192.168.1.20 --object g121v1
@@ -480,21 +482,21 @@ An outstation that follows IEEE 1815-2012 clause 13.2.3.3, as go-dnp3's does fro
 
 ```console
 # Close a breaker with select-before-operate (the default mode)
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --yes
 
 # Trip it with a direct operate and a 500 ms pulse
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op trip --on-time 500 --mode direct
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op trip --on-time 500 --mode direct --yes
 
 # Pulse an output three times: 200 ms on, 800 ms off
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 4 --op pulse-on --count 3 --on-time 200 --off-time 800
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 4 --op pulse-on --count 3 --on-time 200 --off-time 800 --yes
 
 # Several controls in one request: three outputs, or two set-points
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0,1,4 --op latch-on --mode direct
-dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0,1 --value 11.2,230
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0,1,4 --op latch-on --mode direct --yes
+dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0,1 --value 11.2,230 --yes
 
 # Set-points: a float, and a 16-bit integer without waiting for an answer
-dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0 --value 11.2
-dnp3ctl client operate --ip 192.168.1.20 --type analog --index 1 --value 1200 --variation 2 --mode direct-no-ack
+dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0 --value 11.2 --yes
+dnp3ctl client operate --ip 192.168.1.20 --type analog --index 1 --value 1200 --variation 2 --mode direct-no-ack --yes
 ```
 
 ```console
@@ -516,40 +518,40 @@ A control the outstation refuses ends with exit code 6 and the status it echoed 
 
 ```console
 # Synchronize the clock: LAN procedure, non-LAN procedure on a serial line, or a fixed time
-dnp3ctl client time-sync --ip 192.168.1.20
-dnp3ctl client time-sync --url serial:///dev/ttyUSB0 --baud 19200 --method non-lan
-dnp3ctl client time-sync --ip 192.168.1.20 --method write --time 2026-01-31T12:00:00Z
+dnp3ctl client time-sync --ip 192.168.1.20 --yes
+dnp3ctl client time-sync --url serial:///dev/ttyUSB0 --baud 19200 --method non-lan --yes
+dnp3ctl client time-sync --ip 192.168.1.20 --method write --time 2026-01-31T12:00:00Z --yes
 
 # Clear NEED_TIME only, where the outstation's time does not matter
-dnp3ctl client time-sync --ip 192.168.1.20 --method clear-need-time
+dnp3ctl client time-sync --ip 192.168.1.20 --method clear-need-time --yes
 
 # Restart the DNP3 application, or the whole outstation
-dnp3ctl client restart --ip 192.168.1.20 --type warm
-dnp3ctl client restart --ip 192.168.1.20 --type cold
+dnp3ctl client restart --ip 192.168.1.20 --type warm --yes
+dnp3ctl client restart --ip 192.168.1.20 --type cold --yes
 
 # Enable unsolicited responses for classes 1 and 2; disable them all
-dnp3ctl client unsolicited enable --ip 192.168.1.20 --class 1,2
-dnp3ctl client unsolicited disable --ip 192.168.1.20
+dnp3ctl client unsolicited enable --ip 192.168.1.20 --class 1,2 --yes
+dnp3ctl client unsolicited disable --ip 192.168.1.20 --yes
 
 # Put analog inputs 0-7 in class 2
-dnp3ctl client assign-class --ip 192.168.1.20 --class 2 --object g30 --range 0-7
+dnp3ctl client assign-class --ip 192.168.1.20 --class 2 --object g30 --range 0-7 --yes
 
 # Freeze all counters; freeze and clear counters 0-3
-dnp3ctl client freeze --ip 192.168.1.20
-dnp3ctl client freeze --ip 192.168.1.20 --object g20 --range 0-3 --clear
+dnp3ctl client freeze --ip 192.168.1.20 --yes
+dnp3ctl client freeze --ip 192.168.1.20 --object g20 --range 0-3 --clear --yes
 
 # Freeze at midnight UTC on 1 January 2027 and every hour from then on (FREEZE_AT_TIME)
-dnp3ctl client freeze --ip 192.168.1.20 --at 2027-01-01T00:00:00Z --interval 1h
+dnp3ctl client freeze --ip 192.168.1.20 --at 2027-01-01T00:00:00Z --interval 1h --yes
 ```
 
 #### Broadcast
 
 ```console
 # Freeze the counters of every outstation on a serial line at the same moment
-dnp3ctl client freeze --url serial:///dev/ttyUSB0 --broadcast no-confirm --no-ack
+dnp3ctl client freeze --url serial:///dev/ttyUSB0 --broadcast no-confirm --no-ack --yes
 
 # Trip output 3 of every outstation, without answers
-dnp3ctl client operate --url serial:///dev/ttyUSB0 --type crob --index 3 --op trip --mode direct-no-ack --broadcast no-confirm
+dnp3ctl client operate --url serial:///dev/ttyUSB0 --type crob --index 3 --op trip --mode direct-no-ack --broadcast no-confirm --yes
 ```
 
 `--broadcast` sends the request to every outstation on the channel at one of the three broadcast addresses (`no-confirm`, `confirm` or `optional`: whether the outstations ask for an application confirmation). Nobody answers a broadcast, so the result reports the request as sent; each outstation executes it and sets IIN1.0 BROADCAST in its next response, which a poll shows. Controls need `--mode direct` or `direct-no-ack`: select-before-operate needs an answer.
@@ -562,18 +564,18 @@ A broadcast cannot be combined with Secure Authentication, and dnp3ctl refuses t
 
 ```console
 # Save the configuration, or stop the outstation's applications
-dnp3ctl client manage --ip 192.168.1.20 --function save-configuration
-dnp3ctl client manage --ip 192.168.1.20 --function stop-application
+dnp3ctl client manage --ip 192.168.1.20 --function save-configuration --yes
+dnp3ctl client manage --ip 192.168.1.20 --function stop-application --yes
 
 # Activate a configuration file on the outstation, or one named by an octet string (ACTIVATE_CONFIG)
-dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-name /config/settings.xml
-dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-string profile-2
+dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-name /config/settings.xml --yes
+dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-string profile-2 --yes
 
 # Clear DEVICE_RESTART after a restart (the one-shot commands leave it set)
-dnp3ctl client clear-restart --ip 192.168.1.20
+dnp3ctl client clear-restart --ip 192.168.1.20 --yes
 
 # Write the deadband of analog inputs 0-2, and read it back
-dnp3ctl client write-deadband --ip 192.168.1.20 --index 0,1,2 --value 0.5
+dnp3ctl client write-deadband --ip 192.168.1.20 --index 0,1,2 --value 0.5 --yes
 dnp3ctl client read --ip 192.168.1.20 --object g34 --range 0-2
 ```
 
@@ -589,10 +591,10 @@ dnp3ctl client attributes --ip 192.168.1.20 --variation list
 
 # An attribute set the outstation defines, and writing one of its attributes
 dnp3ctl client attributes --ip 192.168.1.20 --set 1
-dnp3ctl client write-attribute --ip 192.168.1.20 --set 1 --variation 2 --value 42 --data-type uint
+dnp3ctl client write-attribute --ip 192.168.1.20 --set 1 --variation 2 --value 42 --data-type uint --yes
 
 # Name the location of the outstation (a user-assigned attribute of set 0)
-dnp3ctl client write-attribute --ip 192.168.1.20 --variation location --value "Substation North"
+dnp3ctl client write-attribute --ip 192.168.1.20 --variation location --value "Substation North" --yes
 
 # Four delay measurements, one per second
 dnp3ctl client ping --ip 192.168.1.20
@@ -611,9 +613,9 @@ dnp3ctl client file get --ip 192.168.1.20 --path /records/disturbance-0001.dat
 dnp3ctl client file get --ip 192.168.1.20 --path /logs/events.csv --output - | tail
 
 # Write, append to and delete a file
-dnp3ctl client file put --ip 192.168.1.20 --input settings.xml --path /config/settings.xml
-dnp3ctl client file put --ip 192.168.1.20 --input today.csv --path /logs/events.csv --append
-dnp3ctl client file rm --ip 192.168.1.20 --path /config/old.xml
+dnp3ctl client file put --ip 192.168.1.20 --input settings.xml --path /config/settings.xml --yes
+dnp3ctl client file put --ip 192.168.1.20 --input today.csv --path /logs/events.csv --append --yes
+dnp3ctl client file rm --ip 192.168.1.20 --path /config/old.xml --yes
 
 # An outstation that wants credentials first (the password is never a flag)
 DNP3CTL_FILE_PASSWORD=… dnp3ctl client file ls --ip 192.168.1.20 --file-user engineer
@@ -937,7 +939,7 @@ Run an integrity poll: `dnp3ctl client poll --ip 192.168.1.20 --outstation 10`. 
 
 ### How do I operate a breaker with select-before-operate?
 
-`dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on` selects, waits for the answer and operates; select-before-operate is the default mode. See [Operate an output](#operate-an-output).
+`dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --yes` selects, waits for the answer and operates; select-before-operate is the default mode. See [Operate an output](#operate-an-output).
 
 ### How do I simulate a DNP3 outstation without hardware?
 

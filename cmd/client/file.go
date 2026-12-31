@@ -121,9 +121,9 @@ time of creation is --created, or the time of the request.
 THIS CHANGES THE OUTSTATION: an existing file of that name is replaced (or added to), and
 the file may be a configuration the outstation acts on. The transfer is not repeated.`,
 		Example: `
-  dnp3ctl client file put --ip 192.168.1.20 --input settings.xml --path /config/settings.xml
-  dnp3ctl client file put --ip 192.168.1.20 --input fw.bin --path /fw.bin --permissions 600 --block-size 1024
-  dnp3ctl client file put --ip 192.168.1.20 --input today.csv --path /logs/events.csv --append
+  dnp3ctl client file put --ip 192.168.1.20 --input settings.xml --path /config/settings.xml --yes
+  dnp3ctl client file put --ip 192.168.1.20 --input fw.bin --path /fw.bin --permissions 600 --block-size 1024 --yes
+  dnp3ctl client file put --ip 192.168.1.20 --input today.csv --path /logs/events.csv --append --yes
 `,
 	}
 	cfg := config.FilePutConfig{ConnConfig: connDefaults(), OutputFormat: text}
@@ -131,9 +131,10 @@ the file may be a configuration the outstation acts on. The transfer is not repe
 	for _, f := range []string{"path", "input"} {
 		cli.MustMarkFlagRequired(cmd, f)
 	}
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckFilePut(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckFilePut(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.FilePut(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -146,15 +147,16 @@ func newFileDeleteCmd() *cobra.Command {
 		Short:   "Delete a file of the outstation",
 		Long:    `Delete the file --path on the outstation. THIS CHANGES THE OUTSTATION, and cannot be undone.`,
 		Example: `
-  dnp3ctl client file rm --ip 192.168.1.20 --path /logs/old.csv
+  dnp3ctl client file rm --ip 192.168.1.20 --path /logs/old.csv --yes
 `,
 	}
 	cfg := config.FileDeleteConfig{ConnConfig: connDefaults(), OutputFormat: text}
 	wire(cmd, &cfg, fileCompletion)
 	cli.MustMarkFlagRequired(cmd, "path")
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckFileDelete(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckFileDelete(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.FileDelete(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd

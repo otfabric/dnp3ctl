@@ -34,23 +34,24 @@ DNP3 time is UTC. THIS CHANGES THE OUTSTATION: the time stamps of its events fol
 clock. The request is repeated with --retries, as it is safe to repeat.`,
 		Example: `
   # Synchronize with the LAN procedure
-  dnp3ctl client time-sync --ip 192.168.1.20
+  dnp3ctl client time-sync --ip 192.168.1.20 --yes
 
   # Over a serial line, with delay compensation
-  dnp3ctl client time-sync --url serial:///dev/ttyUSB0 --method non-lan
+  dnp3ctl client time-sync --url serial:///dev/ttyUSB0 --method non-lan --yes
 
   # Set a given time, for a test
-  dnp3ctl client time-sync --ip 192.168.1.20 --method write --time 2026-01-31T12:00:00Z
+  dnp3ctl client time-sync --ip 192.168.1.20 --method write --time 2026-01-31T12:00:00Z --yes
 
   # Clear NEED_TIME only
-  dnp3ctl client time-sync --ip 192.168.1.20 --method clear-need-time
+  dnp3ctl client time-sync --ip 192.168.1.20 --method clear-need-time --yes
 `,
 	}
 	cfg := config.TimeSyncConfig{ConnConfig: connDefaults(), Method: dnp.TimeLAN, OutputFormat: text}
 	wire(cmd, &cfg, described("method", dnp.TimeMethods()))
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckTimeSync(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckTimeSync(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.TimeSync(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -69,16 +70,17 @@ again.
 THIS CHANGES THE OUTSTATION: it stops reporting while it restarts, and loses the events it
 has not reported. --type has no default for that reason. The request is sent once.`,
 		Example: `
-  dnp3ctl client restart --ip 192.168.1.20 --type warm
-  dnp3ctl client restart --ip 192.168.1.20 --type cold --format json
+  dnp3ctl client restart --ip 192.168.1.20 --type warm --yes
+  dnp3ctl client restart --ip 192.168.1.20 --type cold --format json --yes
 `,
 	}
 	cfg := config.RestartConfig{ConnConfig: connDefaults(), OutputFormat: text}
 	wire(cmd, &cfg, described("type", dnp.RestartTypes()))
 	cli.MustMarkFlagRequired(cmd, "type")
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckRestart(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckRestart(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.Restart(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -118,9 +120,10 @@ func newUnsolicitedSubCmd(enable bool) *cobra.Command {
 	}
 	cfg := config.UnsolicitedConfig{ConnConfig: connDefaults(), OutputFormat: text}
 	wire(cmd, &cfg, enum("class", "1", "2", "3"))
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckUnsolicited(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckUnsolicited(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.Unsolicited(ctx, &cfg, enable, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -139,10 +142,10 @@ inputs), g20 (counters) or g30 (analog inputs). THIS CHANGES THE OUTSTATION: whi
 it reports to every master changes.`,
 		Example: `
   # All analog inputs to class 2
-  dnp3ctl client assign-class --ip 192.168.1.20 --class 2 --object g30
+  dnp3ctl client assign-class --ip 192.168.1.20 --class 2 --object g30 --yes
 
   # Binary inputs 0-7 to class 1
-  dnp3ctl client assign-class --ip 192.168.1.20 --class 1 --object g1 --range 0-7
+  dnp3ctl client assign-class --ip 192.168.1.20 --class 1 --object g1 --range 0-7 --yes
 `,
 	}
 	cfg := config.AssignClassConfig{ConnConfig: connDefaults(), OutputFormat: text}
@@ -150,9 +153,10 @@ it reports to every master changes.`,
 	for _, f := range []string{"class", "object"} {
 		cli.MustMarkFlagRequired(cmd, f)
 	}
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckAssignClass(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckAssignClass(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.AssignClass(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -184,31 +188,32 @@ THIS CHANGES THE OUTSTATION: frozen values are overwritten, and with --clear the
 start again from zero. The request is sent once.`,
 		Example: `
   # Freeze every counter
-  dnp3ctl client freeze --ip 192.168.1.20
+  dnp3ctl client freeze --ip 192.168.1.20 --yes
 
   # Freeze and clear counters 0-3
-  dnp3ctl client freeze --ip 192.168.1.20 --object g20 --range 0-3 --clear
+  dnp3ctl client freeze --ip 192.168.1.20 --object g20 --range 0-3 --clear --yes
 
   # Freeze the analog inputs
-  dnp3ctl client freeze --ip 192.168.1.20 --object g30
+  dnp3ctl client freeze --ip 192.168.1.20 --object g30 --yes
 
   # Freeze every counter at midnight, and every hour from then on
-  dnp3ctl client freeze --ip 192.168.1.20 --at 2026-02-01T00:00:00Z --interval 1h
+  dnp3ctl client freeze --ip 192.168.1.20 --at 2026-02-01T00:00:00Z --interval 1h --yes
 
   # Freeze the counters of every outstation on a serial line at once
-  dnp3ctl client freeze --url serial:///dev/ttyUSB0 --broadcast no-confirm --no-ack
+  dnp3ctl client freeze --url serial:///dev/ttyUSB0 --broadcast no-confirm --no-ack --yes
 `,
 	}
 	cfg := config.FreezeConfig{ConnConfig: connDefaults(), OutputFormat: text}
 	wire(cmd, &cfg, described("broadcast", dnp.BroadcastModes()))
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error {
+			confirmed(cmd, func() error {
 				if err := controlFromEnvironment(cmd, &cfg.Broadcast); err != nil {
 					return err
 				}
 				return dnp.CheckFreeze(&cfg)
-			},
+			}),
 			func(ctx context.Context) (any, error) { return dnp.Freeze(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -270,10 +275,10 @@ as location (245), device-name (247), owner (244) and user-id (246).
 THIS CHANGES THE OUTSTATION. The request is sent once.`,
 		Example: `
   # Name the location of the outstation
-  dnp3ctl client write-attribute --ip 192.168.1.20 --variation location --value "Substation North, bay 7"
+  dnp3ctl client write-attribute --ip 192.168.1.20 --variation location --value "Substation North, bay 7" --yes
 
   # A numeric attribute of attribute set 1
-  dnp3ctl client write-attribute --ip 192.168.1.20 --set 1 --variation 2 --value 42 --data-type uint
+  dnp3ctl client write-attribute --ip 192.168.1.20 --set 1 --variation 2 --value 42 --data-type uint --yes
 `,
 	}
 	cfg := config.WriteAttributeConfig{ConnConfig: connDefaults(), DataType: "vstr", OutputFormat: text}
@@ -281,9 +286,10 @@ THIS CHANGES THE OUTSTATION. The request is sent once.`,
 	for _, f := range []string{"variation", "value"} {
 		cli.MustMarkFlagRequired(cmd, f)
 	}
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckWriteAttribute(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckWriteAttribute(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.WriteAttribute(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -313,17 +319,18 @@ An outstation that does not implement a function refuses it with NO_FUNC_CODE_SU
 THIS CHANGES THE OUTSTATION: stopping its applications stops what it does, and
 initializing data sets its values back. The request is sent once.`,
 		Example: `
-  dnp3ctl client manage --ip 192.168.1.20 --function save-configuration
-  dnp3ctl client manage --ip 192.168.1.20 --function stop-application --format json
-  dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-name /config/settings.xml
+  dnp3ctl client manage --ip 192.168.1.20 --function save-configuration --yes
+  dnp3ctl client manage --ip 192.168.1.20 --function stop-application --format json --yes
+  dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-name /config/settings.xml --yes
 `,
 	}
 	cfg := config.ManageConfig{ConnConfig: connDefaults(), OutputFormat: text}
 	wire(cmd, &cfg, described("function", dnp.ManagementFunctions()))
 	cli.MustMarkFlagRequired(cmd, "function")
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckManage(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckManage(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.Manage(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -338,14 +345,15 @@ until a master clears it. The one-shot commands of dnp3ctl leave it set on purpo
 that they change nothing they were not asked to; "client monitor" clears it, as a
 long-running master does.`,
 		Example: `
-  dnp3ctl client clear-restart --ip 192.168.1.20
+  dnp3ctl client clear-restart --ip 192.168.1.20 --yes
 `,
 	}
 	cfg := config.ClearRestartConfig{ConnConfig: connDefaults(), OutputFormat: text}
 	wire(cmd, &cfg)
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckClearRestart(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckClearRestart(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.ClearRestart(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd
@@ -363,8 +371,8 @@ default 2 for whole numbers and 3 otherwise.
 
 THIS CHANGES THE OUTSTATION: a larger deadband reports fewer events, a smaller one more.`,
 		Example: `
-  dnp3ctl client write-deadband --ip 192.168.1.20 --index 0 --value 0.5
-  dnp3ctl client write-deadband --ip 192.168.1.20 --index 0,1,2 --value 10 --variation 1
+  dnp3ctl client write-deadband --ip 192.168.1.20 --index 0 --value 0.5 --yes
+  dnp3ctl client write-deadband --ip 192.168.1.20 --index 0,1,2 --value 10 --variation 1 --yes
 `,
 	}
 	cfg := config.WriteDeadbandConfig{ConnConfig: connDefaults(), OutputFormat: text}
@@ -372,9 +380,10 @@ THIS CHANGES THE OUTSTATION: a larger deadband reports fewer events, a smaller o
 	for _, f := range []string{"index", "value"} {
 		cli.MustMarkFlagRequired(cmd, f)
 	}
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error { return dnp.CheckWriteDeadband(&cfg) },
+			confirmed(cmd, func() error { return dnp.CheckWriteDeadband(&cfg) }),
 			func(ctx context.Context) (any, error) { return dnp.WriteDeadband(ctx, &cfg, cmd.ErrOrStderr()) })
 	}
 	return cmd

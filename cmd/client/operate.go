@@ -66,28 +66,28 @@ NOT_SUPPORTED) ends with exit code 6; a missing response with 5, after which the
 may or may not have been executed.`,
 		Example: `
   # Close a breaker with select-before-operate
-  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on
+  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --yes
 
   # Trip it with a direct operate and a 500 ms pulse
-  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op trip --on-time 500 --mode direct
+  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op trip --on-time 500 --mode direct --yes
 
   # Set-point of 11.2 as single-precision float, result as JSON
-  dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0 --value 11.2 --format json
+  dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0 --value 11.2 --format json --yes
 
   # A 16-bit set-point, without waiting for a response
-  dnp3ctl client operate --ip 192.168.1.20 --type analog --index 1 --value 1200 --variation 2 --mode direct-no-ack
+  dnp3ctl client operate --ip 192.168.1.20 --type analog --index 1 --value 1200 --variation 2 --mode direct-no-ack --yes
 
   # Secure Authentication with session key change; the OPERATE in aggressive mode
-  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --sa-update-key-file rtu.key --sa-aggressive
+  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --sa-update-key-file rtu.key --sa-aggressive --yes
 
   # Latch three outputs on in one request
-  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0,1,4 --op latch-on --mode direct
+  dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0,1,4 --op latch-on --mode direct --yes
 
   # Two set-points in one request
-  dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0,1 --value 11.2,230
+  dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0,1 --value 11.2,230 --yes
 
   # Open the breaker at index 3 of every outstation on the line, without answers
-  dnp3ctl client operate --url serial:///dev/ttyUSB0 --type crob --index 3 --op trip --mode direct-no-ack --broadcast no-confirm
+  dnp3ctl client operate --url serial:///dev/ttyUSB0 --type crob --index 3 --op trip --mode direct-no-ack --broadcast no-confirm --yes
 `,
 	}
 	cfg := config.OperateConfig{ConnConfig: connDefaults(), Mode: dnp.ModeSBO, Count: 1, OutputFormat: text}
@@ -100,14 +100,15 @@ may or may not have been executed.`,
 	for _, f := range []string{"type", "index"} {
 		cli.MustMarkFlagRequired(cmd, f)
 	}
+	yesFlag(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		return formatted(cmd, cfg.OutputFormat, &cfg.Debug,
-			func() error {
+			confirmed(cmd, func() error {
 				if err := controlFromEnvironment(cmd, &cfg.Broadcast, "op", "mode", "value"); err != nil {
 					return err
 				}
 				return dnp.CheckOperate(&cfg)
-			},
+			}),
 			func(ctx context.Context) (any, error) { return dnp.Operate(ctx, &cfg, cmd.ErrOrStderr()) },
 			runner.WithSuccessExit(partialExit))
 	}

@@ -5,7 +5,7 @@
 | Code | Meaning |
 |------|---------|
 | 0 | Success (`ExitOK`) |
-| 2 | Usage (`KindUsage`): unknown command or flag, a missing required flag, a value a flag cannot hold. A flag that was removed (`--tls-insecure`, since v0.13.0) is reported with what replaces it |
+| 2 | Usage (`KindUsage`): unknown command or flag, a missing required flag, a value a flag cannot hold, a command that changes an outstation without `--yes`. A flag that was removed (`--tls-insecure`, since v0.13.0) is reported with what replaces it |
 | 3 | Invalid input (`KindInvalidInput`): a flag value, combination of flags, environment variable, key file or outstation model that does not make sense, or an environment variable that was removed (`DNP3CTL_TLS_INSECURE`, since v0.13.0). Nothing was sent |
 | 4 | Transport (`KindTransport`): the connection cannot be made (refused, unreachable, TLS failure, serial port that does not open, an outstation that does not connect to `--listen` within `--timeout`), is lost, or the server or `--listen` cannot listen |
 | 5 | Timeout (`KindTimeout`): the outstation did not answer a request, a link frame or a confirmation in time |
@@ -18,7 +18,7 @@
 
 | `kind` | `code` values |
 |--------|---------------|
-| `usage` | always `invalid_input` |
+| `usage` | `invalid_input`; `confirmation_required` for a command that changes an outstation given without `--yes` |
 | `invalid_input` | `invalid_input`, `invalid_format`, `invalid_url`, `invalid_flag_combination`, `invalid_config`, `invalid_key`, `input_file_open_failed`, `output_file_create_failed` |
 | `transport` | `transport_connect_failed`, `transport_tls_failed`, `connection_lost`, `listen_failed` |
 | `timeout` | `request_timeout` |
@@ -32,7 +32,7 @@
 
 **Streaming commands:** `client monitor`, `client ping` and `server start` write one record at a time. Stopping them with Ctrl-C (SIGINT) or SIGTERM ends the stream normally and does not change the exit code. `client ping` keeps measuring after a failed measurement, which it reports as a record carrying an `error`, and exits `7` when at least one failed; a measurement that fails because the connection is gone ends it with the fatal code of that error. `client monitor` exits `0` when it ends by `--count`, `--duration` or a signal, and `4` when the connection is lost and `--no-reconnect` is set.
 
-**Commands that change an outstation:** `client operate`, `client time-sync`, `client restart`, `client unsolicited`, `client assign-class`, `client freeze`, `client write-attribute`, `client write-deadband`, `client manage`, `client clear-restart`, `client file put` and `client file rm` validate everything before sending; a rejected invocation exits `3` and has sent nothing. A refusal by the outstation exits `6`, a missing answer `5`. Controls, freezes, restarts and file writes are never sent a second time, also not with `--retries`; after a timeout (`5`) a control may or may not have been executed.
+**Commands that change an outstation:** `client operate`, `client time-sync`, `client restart`, `client unsolicited`, `client assign-class`, `client freeze`, `client write-attribute`, `client write-deadband`, `client manage`, `client clear-restart`, `client file put` and `client file rm` need `--yes`: without it they exit `2` (`confirmation_required`) and send nothing. They validate everything before sending; a rejected invocation exits `3` and has sent nothing. A refusal by the outstation exits `6`, a missing answer `5`. Controls, freezes, restarts and file writes are never sent a second time, also not with `--retries`; after a timeout (`5`) a control may or may not have been executed.
 
 **`--listen` over TLS:** without `--tls-ca` exits `3` (`invalid_flag_combination`) and does not listen: the outstation's certificate is always verified, and a TLS server has no system roots to verify it against.
 

@@ -170,53 +170,53 @@ func TestOperate(t *testing.T) {
 
 	t.Run("crob, select before operate", func(t *testing.T) {
 		var res types.OperateResult
-		cli(t, st, "operate", "--type", "crob", "--index", "0", "--op", "latch-off", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "0", "--op", "latch-off", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Status != "SUCCESS" || res.Mode != "sbo" || res.Object != "g12v1" || res.Op != "LATCH_OFF" || res.Count != 1 {
 			t.Errorf("result %+v", res)
 		}
 		if b := value(server.BinaryOutput, 0).(app.Binary); b.Value {
 			t.Error("the target did not take the commanded state")
 		}
-		cli(t, st, "operate", "--type", "crob", "--index", "0", "--op", "close", "--on-time", "200").want(t, 0).
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "0", "--op", "close", "--on-time", "200").want(t, 0).
 			has(t, "Operate (sbo) g12v1 index 0: PULSE_ON CLOSE count=1 on=200ms off=0ms on outstation 10", "SUCCESS")
 		if b := value(server.BinaryOutput, 0).(app.Binary); !b.Value {
 			t.Error("close did not set the target")
 		}
-		cli(t, st, "operate", "--type", "crob", "--index", "3", "--op", "latch-on", "--format", "table").want(t, 0).has(t, "OBJECT", "SUCCESS")
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "3", "--op", "latch-on", "--format", "table").want(t, 0).has(t, "OBJECT", "SUCCESS")
 		if b := value(server.BinaryInput, 1).(app.Binary); !b.Value {
 			t.Error("a binary input target did not take the commanded state")
 		}
 	})
 	t.Run("select required", func(t *testing.T) {
-		r := cli(t, st, "operate", "--type", "crob", "--index", "0", "--op", "trip", "--mode", "direct").want(t, 6)
+		r := cli(t, st, "operate", "--yes", "--type", "crob", "--index", "0", "--op", "trip", "--mode", "direct").want(t, 6)
 		r.errHas(t, "error: the outstation refused the control: g12v1 index 0: NO_SELECT")
-		kind, code := cli(t, st, "operate", "--type", "crob", "--index", "0", "--op", "trip", "--mode", "direct", "--format", "json").want(t, 6).errorCode(t)
+		kind, code := cli(t, st, "operate", "--yes", "--type", "crob", "--index", "0", "--op", "trip", "--mode", "direct", "--format", "json").want(t, 6).errorCode(t)
 		if kind != "refused" || code != "command_refused" {
 			t.Errorf("error %s/%s", kind, code)
 		}
-		cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "pulse-on", "--mode", "direct", "--count", "2").want(t, 0).has(t, "count=2")
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "pulse-on", "--mode", "direct", "--count", "2").want(t, 0).has(t, "count=2")
 	})
 	t.Run("refusals", func(t *testing.T) {
-		cli(t, st, "operate", "--type", "crob", "--index", "2", "--op", "latch-on").want(t, 6).errHas(t, "LOCAL")
-		cli(t, st, "operate", "--type", "crob", "--index", "9", "--op", "latch-on").want(t, 6).errHas(t, "NOT_SUPPORTED")
-		cli(t, st, "operate", "--type", "analog", "--index", "0", "--value", "150").want(t, 6).errHas(t, "OUT_OF_RANGE")
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "2", "--op", "latch-on").want(t, 6).errHas(t, "LOCAL")
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "9", "--op", "latch-on").want(t, 6).errHas(t, "NOT_SUPPORTED")
+		cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0", "--value", "150").want(t, 6).errHas(t, "OUT_OF_RANGE")
 	})
 	t.Run("analog", func(t *testing.T) {
 		var res types.OperateResult
-		cli(t, st, "operate", "--type", "analog", "--index", "0", "--value", "12.5", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0", "--value", "12.5", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Object != "g41v3" || res.Value == nil || *res.Value != 12.5 || res.Status != "SUCCESS" {
 			t.Errorf("result %+v", res)
 		}
 		if a := value(server.AnalogOutput, 0).(app.Analog); a.Value != 12.5 {
 			t.Errorf("analog output 0 = %v", a.Value)
 		}
-		cli(t, st, "operate", "--type", "analog", "--index", "0", "--value", "40").want(t, 0).has(t, "g41v1 index 0: 40")
-		cli(t, st, "operate", "--type", "setpoint", "--index", "0", "--value", "41", "--variation", "2", "--mode", "direct").want(t, 0).has(t, "g41v2")
-		cli(t, st, "operate", "--type", "analog", "--index", "0", "--value", "42", "--variation", "4").want(t, 0).has(t, "g41v4")
+		cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0", "--value", "40").want(t, 0).has(t, "g41v1 index 0: 40")
+		cli(t, st, "operate", "--yes", "--type", "setpoint", "--index", "0", "--value", "41", "--variation", "2", "--mode", "direct").want(t, 0).has(t, "g41v2")
+		cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0", "--value", "42", "--variation", "4").want(t, 0).has(t, "g41v4")
 	})
 	t.Run("no acknowledgement", func(t *testing.T) {
 		var res types.OperateResult
-		cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct-no-ack", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct-no-ack", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Status != "not-reported" {
 			t.Errorf("result %+v", res)
 		}
@@ -262,13 +262,13 @@ func TestOperate(t *testing.T) {
 			{"--type", "analog", "--index", "0", "--value", "70000", "--variation", "2"},
 			{"--type", "analog", "--index", "0", "--value", "1", "--variation", "9"},
 		} {
-			cli(t, st, append([]string{"operate"}, args...)...).want(t, 3)
+			cli(t, st, append([]string{"operate", "--yes"}, args...)...).want(t, 3)
 		}
 		st.Sync(t)
 		if after := controls(); after != before {
 			t.Errorf("an invalid invocation reached the outstation: %d requests or controls", after-before)
 		}
-		run(t, "client", "operate", "--ip", "127.0.0.1", "--type", "crob").want(t, 2)
+		run(t, "client", "operate", "--yes", "--ip", "127.0.0.1", "--type", "crob").want(t, 2)
 	})
 }
 
@@ -277,18 +277,18 @@ func TestSystemRequests(t *testing.T) {
 
 	t.Run("time-sync", func(t *testing.T) {
 		var res types.ConfirmedResult
-		cli(t, st, "time-sync", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "time-sync", "--yes", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "time-sync" || res.Method != "lan" || res.Time == "" {
 			t.Errorf("lan: %+v", res)
 		}
-		cli(t, st, "time", "--method", "non-lan").want(t, 0).has(t, "time-sync (non-lan")
-		cli(t, st, "time-sync", "--method", "write", "--time", "2026-01-31T12:00:00Z", "--format", "table").want(t, 0).has(t, "write 2026-01-31T12:00:00.000Z")
+		cli(t, st, "time", "--yes", "--method", "non-lan").want(t, 0).has(t, "time-sync (non-lan")
+		cli(t, st, "time-sync", "--yes", "--method", "write", "--time", "2026-01-31T12:00:00Z", "--format", "table").want(t, 0).has(t, "write 2026-01-31T12:00:00.000Z")
 		eventually(t, "the clock to be set", func() bool {
 			return st.Server().Now().Year() == 2026 && st.Server().Now().Month() == time.January
 		})
-		cli(t, st, "time-sync", "--method", "never").want(t, 3)
-		cli(t, st, "time-sync", "--time", "2026-01-31T12:00:00Z").want(t, 3)
-		cli(t, st, "time-sync", "--method", "write", "--time", "yesterday").want(t, 3)
+		cli(t, st, "time-sync", "--yes", "--method", "never").want(t, 3)
+		cli(t, st, "time-sync", "--yes", "--time", "2026-01-31T12:00:00Z").want(t, 3)
+		cli(t, st, "time-sync", "--yes", "--method", "write", "--time", "yesterday").want(t, 3)
 	})
 	t.Run("restart", func(t *testing.T) {
 		done := func() int {
@@ -301,45 +301,45 @@ func TestSystemRequests(t *testing.T) {
 			return n
 		}
 		var res types.ConfirmedResult
-		cli(t, st, "restart", "--type", "warm", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "restart", "--yes", "--type", "warm", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "warm-restart" || res.DelayMs == nil || *res.DelayMs != 1000 {
 			t.Errorf("warm: %+v", res)
 		}
 		// A request while a restart is pending is answered with the time left: the next one
 		// waits until the warm restart is done.
 		eventually(t, "the warm restart to be done", func() bool { return done() == 1 })
-		cli(t, st, "restart", "--type", "cold").want(t, 0).has(t, "cold-restart (poll again after 1000 ms)")
-		cli(t, st, "restart", "--type", "hot").want(t, 3)
-		run(t, "client", "restart", "--ip", "127.0.0.1").want(t, 2)
+		cli(t, st, "restart", "--yes", "--type", "cold").want(t, 0).has(t, "cold-restart (poll again after 1000 ms)")
+		cli(t, st, "restart", "--yes", "--type", "hot").want(t, 3)
+		run(t, "client", "restart", "--yes", "--ip", "127.0.0.1").want(t, 2)
 		eventually(t, "the restart to be done", func() bool { return done() == 2 })
 	})
 	t.Run("restart refused", func(t *testing.T) {
 		other := stationtest.Start(t, strings.Replace(stationtest.Model, "  restart_delay: 1s\n", "", 1))
-		cli(t, other, "restart", "--type", "warm").want(t, 6)
+		cli(t, other, "restart", "--yes", "--type", "warm").want(t, 6)
 	})
 	t.Run("unsolicited", func(t *testing.T) {
 		var res types.ConfirmedResult
-		cli(t, st, "unsolicited", "enable", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "unsolicited", "enable", "--yes", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "enable-unsolicited" || len(res.Classes) != 3 {
 			t.Errorf("enable: %+v", res)
 		}
-		cli(t, st, "unsolicited", "disable", "--class", "2").want(t, 0).has(t, "disable-unsolicited (class 2)")
-		cli(t, st, "unsolicited", "enable", "--class", "0").want(t, 3)
+		cli(t, st, "unsolicited", "disable", "--yes", "--class", "2").want(t, 0).has(t, "disable-unsolicited (class 2)")
+		cli(t, st, "unsolicited", "enable", "--yes", "--class", "0").want(t, 3)
 	})
 	t.Run("assign-class", func(t *testing.T) {
 		var res types.ConfirmedResult
-		cli(t, st, "assign-class", "--class", "3", "--object", "g30", "--range", "0-1", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "assign-class", "--yes", "--class", "3", "--object", "g30", "--range", "0-1", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "assign-class" || res.Class == nil || *res.Class != 3 || res.Objects[0] != "g30v0" || res.Range != "0-1" {
 			t.Errorf("assign: %+v", res)
 		}
-		cli(t, st, "assign-class", "--class", "0", "--object", "g1").want(t, 0).has(t, "g1v0 to class 0")
-		cli(t, st, "assign-class", "--class", "4", "--object", "g1").want(t, 3)
-		cli(t, st, "assign-class", "--class", "1", "--object", "g32").want(t, 3).errHas(t, "event object")
-		run(t, "client", "assign-class", "--ip", "127.0.0.1", "--class", "1").want(t, 2)
+		cli(t, st, "assign-class", "--yes", "--class", "0", "--object", "g1").want(t, 0).has(t, "g1v0 to class 0")
+		cli(t, st, "assign-class", "--yes", "--class", "4", "--object", "g1").want(t, 3)
+		cli(t, st, "assign-class", "--yes", "--class", "1", "--object", "g32").want(t, 3).errHas(t, "event object")
+		run(t, "client", "assign-class", "--yes", "--ip", "127.0.0.1", "--class", "1").want(t, 2)
 	})
 	t.Run("freeze", func(t *testing.T) {
 		var res types.ConfirmedResult
-		cli(t, st, "freeze", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "freeze", "--yes", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "freeze" || res.Objects[0] != "g20v0" {
 			t.Errorf("freeze: %+v", res)
 		}
@@ -348,9 +348,9 @@ func TestSystemRequests(t *testing.T) {
 			c, _ := v.(app.Counter)
 			return c.Value == 123456
 		})
-		cli(t, st, "freeze", "--clear", "--range", "0").want(t, 0).has(t, "freeze-clear (g20v0 0)")
-		cli(t, st, "freeze", "--no-ack").want(t, 0).has(t, "sent without acknowledgement")
-		cli(t, st, "freeze", "--object", "g22").want(t, 3)
+		cli(t, st, "freeze", "--yes", "--clear", "--range", "0").want(t, 0).has(t, "freeze-clear (g20v0 0)")
+		cli(t, st, "freeze", "--yes", "--no-ack").want(t, 0).has(t, "sent without acknowledgement")
+		cli(t, st, "freeze", "--yes", "--object", "g22").want(t, 3)
 	})
 	t.Run("attributes", func(t *testing.T) {
 		var res types.AttributesResult
@@ -470,7 +470,7 @@ func TestFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		var res types.FileTransferResult
-		cli(t, st, "file", "put", "--input", in, "--path", "/config/settings.xml", "--permissions", "rw-------", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "file", "put", "--yes", "--input", in, "--path", "/config/settings.xml", "--permissions", "rw-------", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Length != int64(len(content)) || res.Direction != "upload" {
 			t.Errorf("put: %+v", res)
 		}
@@ -479,9 +479,9 @@ func TestFiles(t *testing.T) {
 		if r.stdout != string(content) {
 			t.Error("the file read back differs from the one written")
 		}
-		cli(t, st, "file", "put", "--input", in, "--path", "/config/s2.xml", "--permissions", "600", "--block-size", "256").want(t, 0).has(t, "Delivered")
-		cli(t, st, "file", "rm", "--path", "/config/s2.xml").want(t, 0).has(t, "delete-file (/config/s2.xml)")
-		cli(t, st, "file", "rm", "--path", "/config/s2.xml").want(t, 6).errHas(t, "FILE_NOT_FOUND")
+		cli(t, st, "file", "put", "--yes", "--input", in, "--path", "/config/s2.xml", "--permissions", "600", "--block-size", "256").want(t, 0).has(t, "Delivered")
+		cli(t, st, "file", "rm", "--yes", "--path", "/config/s2.xml").want(t, 0).has(t, "delete-file (/config/s2.xml)")
+		cli(t, st, "file", "rm", "--yes", "--path", "/config/s2.xml").want(t, 6).errHas(t, "FILE_NOT_FOUND")
 
 		for _, args := range [][]string{
 			{"put", "--input", filepath.Join(dir, "missing"), "--path", "/x"},
@@ -489,14 +489,14 @@ func TestFiles(t *testing.T) {
 			{"put", "--input", in, "--path", "/x", "--permissions", "rwxrwxrwz"},
 			{"put", "--input", in, "--path", " "},
 		} {
-			cli(t, st, append([]string{"file"}, args...)...).want(t, 3)
+			cli(t, st, append(append([]string{"file"}, args...), "--yes")...).want(t, 3)
 		}
 	})
 	t.Run("read-only outstation", func(t *testing.T) {
 		ro := stationtest.Start(t, strings.Replace(stationtest.Model, "uploads: {accept: true}", "", 1))
 		in := filepath.Join(dir, "settings.xml")
-		cli(t, ro, "file", "put", "--input", in, "--path", "/x").want(t, 6).errHas(t, "PERMISSION_DENIED")
-		cli(t, ro, "file", "rm", "--path", "/readme.txt").want(t, 6)
+		cli(t, ro, "file", "put", "--yes", "--input", in, "--path", "/x").want(t, 6).errHas(t, "PERMISSION_DENIED")
+		cli(t, ro, "file", "rm", "--yes", "--path", "/readme.txt").want(t, 6)
 	})
 	t.Run("credentials", func(t *testing.T) {
 		pw := filepath.Join(dir, "password")
@@ -735,17 +735,17 @@ func TestSecureAuthentication(t *testing.T) {
 	// Reads are not critical: they work without a key.
 	cli(t, st, "poll").want(t, 0)
 	// A control is challenged: without the key it fails, with it it is executed.
-	cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct").want(t, 6).errHas(t, "secure authentication")
-	cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--sa-key-file", keyFile).want(t, 0).has(t, "SUCCESS")
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct").want(t, 6).errHas(t, "secure authentication")
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--sa-key-file", keyFile).want(t, 0).has(t, "SUCCESS")
 	t.Setenv("DNP3CTL_SA_KEY", hex.EncodeToString(key))
-	cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "sbo", "--sa-mac", "hmac-sha256-16").want(t, 0)
-	cli(t, st, "restart", "--type", "warm", "--sa-user", "1").want(t, 0)
-	kind, code := cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--sa-key-file", keyFile, "--format", "json").want(t, 3).errorCode(t)
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "sbo", "--sa-mac", "hmac-sha256-16").want(t, 0)
+	cli(t, st, "restart", "--yes", "--type", "warm", "--sa-user", "1").want(t, 0)
+	kind, code := cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--sa-key-file", keyFile, "--format", "json").want(t, 3).errorCode(t)
 	if kind != "invalid_input" || code != "invalid_flag_combination" {
 		t.Errorf("both key sources: %s/%s", kind, code)
 	}
 	t.Setenv("DNP3CTL_SA_KEY", hex.EncodeToString(bytes.Repeat([]byte{0x11}, 32)))
-	kind, code = cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--format", "json").want(t, 6).errorCode(t)
+	kind, code = cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--format", "json").want(t, 6).errorCode(t)
 	if kind != "refused" || code != "authentication_failed" {
 		t.Errorf("wrong key: %s/%s", kind, code)
 	}
@@ -774,10 +774,10 @@ func TestSecureAuthenticationKeyChange(t *testing.T) {
 	updateFile := filepath.Join(dir, "update.key")
 	_ = os.WriteFile(updateFile, []byte(hex.EncodeToString(update)), 0o600)
 
-	cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "sbo", "--sa-update-key-file", updateFile, "--sa-key-change-interval", "60").
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "sbo", "--sa-update-key-file", updateFile, "--sa-key-change-interval", "60").
 		want(t, 0).has(t, "SUCCESS")
 	t.Setenv("DNP3CTL_SA_UPDATE_KEY", hex.EncodeToString(update))
-	cli(t, st, "restart", "--type", "warm").want(t, 0)
+	cli(t, st, "restart", "--yes", "--type", "warm").want(t, 0)
 	cli(t, st, "poll", "--sa-update-key-file", updateFile).want(t, 3).errHas(t, "mutually exclusive")
 	t.Setenv("DNP3CTL_SA_KEY", hex.EncodeToString(update))
 	cli(t, st, "poll").want(t, 3).errHas(t, "not both")
@@ -785,7 +785,7 @@ func TestSecureAuthenticationKeyChange(t *testing.T) {
 
 	// A wrong update key fails the key change, and with it every critical request.
 	t.Setenv("DNP3CTL_SA_UPDATE_KEY", hex.EncodeToString(bytes.Repeat([]byte{0x11}, 32)))
-	kind, code := cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "direct", "--format", "json").want(t, 6).errorCode(t)
+	kind, code := cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "direct", "--format", "json").want(t, 6).errorCode(t)
 	if kind != "refused" || code != "authentication_failed" {
 		t.Errorf("wrong update key: %s/%s", kind, code)
 	}
@@ -807,7 +807,7 @@ func TestBroadcastAndFreezeAtTime(t *testing.T) {
 
 	t.Run("broadcast operate", func(t *testing.T) {
 		var res types.OperateResult
-		cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct-no-ack", "--broadcast", "no-confirm", "--format", "json").
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct-no-ack", "--broadcast", "no-confirm", "--format", "json").
 			want(t, 0).decode(t, &res)
 		if res.Broadcast != "no-confirm" || res.Status != "not-reported" {
 			t.Errorf("result %+v", res)
@@ -817,20 +817,20 @@ func TestBroadcastAndFreezeAtTime(t *testing.T) {
 			b, _ := v.(app.Binary)
 			return b.Value
 		})
-		cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "direct", "--broadcast", "confirm").
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-off", "--mode", "direct", "--broadcast", "confirm").
 			want(t, 0).has(t, "every outstation (broadcast, confirm)", "not-reported")
-		cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--broadcast", "optional").want(t, 3).errHas(t, "--mode direct")
-		cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--broadcast", "everyone").want(t, 3)
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--broadcast", "optional").want(t, 3).errHas(t, "--mode direct")
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--broadcast", "everyone").want(t, 3)
 		// With secure authentication a broadcast cannot be authenticated: it is refused
 		// before anything is sent.
 		t.Setenv("DNP3CTL_SA_UPDATE_KEY", strings.Repeat("ab", 16))
-		cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--broadcast", "no-confirm").want(t, 3).errHas(t, "cannot be used with secure authentication")
-		cli(t, st, "freeze", "--broadcast", "no-confirm").want(t, 3).errHas(t, "cannot be used with secure authentication")
+		cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct", "--broadcast", "no-confirm").want(t, 3).errHas(t, "cannot be used with secure authentication")
+		cli(t, st, "freeze", "--yes", "--broadcast", "no-confirm").want(t, 3).errHas(t, "cannot be used with secure authentication")
 		t.Setenv("DNP3CTL_SA_UPDATE_KEY", "")
 	})
 	t.Run("broadcast freeze", func(t *testing.T) {
 		var res types.ConfirmedResult
-		cli(t, st, "freeze", "--broadcast", "optional", "--no-ack", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "freeze", "--yes", "--broadcast", "optional", "--no-ack", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Broadcast != "optional" || res.Request != "freeze" {
 			t.Errorf("result %+v", res)
 		}
@@ -839,19 +839,19 @@ func TestBroadcastAndFreezeAtTime(t *testing.T) {
 			c, _ := v.(app.Counter)
 			return c.Value == 123456
 		})
-		cli(t, st, "freeze", "--broadcast", "no-confirm", "--clear").want(t, 0).has(t, "freeze-clear", "a broadcast is not answered")
-		cli(t, st, "freeze", "--broadcast", "confirm", "--format", "table").want(t, 0).has(t, "sent")
+		cli(t, st, "freeze", "--yes", "--broadcast", "no-confirm", "--clear").want(t, 0).has(t, "freeze-clear", "a broadcast is not answered")
+		cli(t, st, "freeze", "--yes", "--broadcast", "confirm", "--format", "table").want(t, 0).has(t, "sent")
 	})
 	t.Run("freeze at time", func(t *testing.T) {
 		at := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 		var res types.ConfirmedResult
-		cli(t, st, "freeze", "--at", at, "--interval", "15m", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "freeze", "--yes", "--at", at, "--interval", "15m", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "freeze-at-time" || res.Interval != "15m0s" || res.Time == "" {
 			t.Errorf("result %+v", res)
 		}
-		cli(t, st, "freeze", "--object", "g30", "--at", at).want(t, 0).has(t, "freeze-at-time (g30v0 at ")
+		cli(t, st, "freeze", "--yes", "--object", "g30", "--at", at).want(t, 0).has(t, "freeze-at-time (g30v0 at ")
 		// A time that has passed, without an interval, is refused by the outstation.
-		cli(t, st, "freeze", "--at", "2020-01-01T00:00:00Z").want(t, 6)
+		cli(t, st, "freeze", "--yes", "--at", "2020-01-01T00:00:00Z").want(t, 6)
 		for _, args := range [][]string{
 			{"--interval", "1h"},
 			{"--at", at, "--clear"},
@@ -862,7 +862,7 @@ func TestBroadcastAndFreezeAtTime(t *testing.T) {
 			{"--at", at, "--interval", "-1h"},
 			{"--broadcast", "everyone"},
 		} {
-			cli(t, st, append([]string{"freeze"}, args...)...).want(t, 3)
+			cli(t, st, append([]string{"freeze", "--yes"}, args...)...).want(t, 3)
 		}
 	})
 }
@@ -887,17 +887,17 @@ func TestAttributeSetsAppendDeadbands(t *testing.T) {
 	})
 	t.Run("write", func(t *testing.T) {
 		var res types.ConfirmedResult
-		cli(t, st, "write-attribute", "--set", "1", "--variation", "1", "--value", "feeder 7b", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "write-attribute", "--yes", "--set", "1", "--variation", "1", "--value", "feeder 7b", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "write-attribute" || res.Set == nil || *res.Set != 1 || res.Attribute == nil || res.Attribute.Value != "feeder 7b" {
 			t.Errorf("result %+v", res)
 		}
 		cli(t, st, "attributes", "--set", "1", "--variation", "1").want(t, 0).has(t, "feeder 7b")
-		cli(t, st, "write-attribute", "--set", "1", "--variation", "2", "--value", "43", "--data-type", "uint").want(t, 0).has(t, "set 1 variation 2 attribute-2 = 43")
+		cli(t, st, "write-attribute", "--yes", "--set", "1", "--variation", "2", "--value", "43", "--data-type", "uint").want(t, 0).has(t, "set 1 variation 2 attribute-2 = 43")
 		// Variation 3 is not writable, and variation 2 takes a number.
-		cli(t, st, "write-attribute", "--set", "1", "--variation", "3", "--value", "-6", "--data-type", "int").want(t, 6)
-		cli(t, st, "write-attribute", "--set", "1", "--variation", "2", "--value", "text").want(t, 6)
+		cli(t, st, "write-attribute", "--yes", "--set", "1", "--variation", "3", "--value", "-6", "--data-type", "int").want(t, 6)
+		cli(t, st, "write-attribute", "--yes", "--set", "1", "--variation", "2", "--value", "text").want(t, 6)
 		// In set 0 the user-assigned attributes go to the outstation's write handler.
-		cli(t, st, "write-attribute", "--variation", "location", "--value", "Bay 7", "--format", "table").want(t, 0).has(t, "write-attribute", "confirmed")
+		cli(t, st, "write-attribute", "--yes", "--variation", "location", "--value", "Bay 7", "--format", "table").want(t, 0).has(t, "write-attribute", "confirmed")
 		eventually(t, "the write to be logged", func() bool {
 			for _, e := range st.Events() {
 				if e.Event == "write" && e.Detail == "attribute set 1" {
@@ -917,22 +917,22 @@ func TestAttributeSetsAppendDeadbands(t *testing.T) {
 			{"--variation", "245", "--value", "x", "--data-type", "float"},
 			{"--variation", "245", "--value", ""},
 		} {
-			cli(t, st, append([]string{"write-attribute"}, args...)...).want(t, 3)
+			cli(t, st, append([]string{"write-attribute", "--yes"}, args...)...).want(t, 3)
 		}
-		cli(t, st, "write-attribute", "--variation", "1", "--value", "1.5", "--data-type", "float").want(t, 6)
-		run(t, "client", "write-attribute", "--ip", "127.0.0.1", "--variation", "245").want(t, 2)
+		cli(t, st, "write-attribute", "--yes", "--variation", "1", "--value", "1.5", "--data-type", "float").want(t, 6)
+		run(t, "client", "write-attribute", "--yes", "--ip", "127.0.0.1", "--variation", "245").want(t, 2)
 	})
 	t.Run("append", func(t *testing.T) {
 		dir := t.TempDir()
 		part := filepath.Join(dir, "part.csv")
 		_ = os.WriteFile(part, []byte("line\n"), 0o600)
-		cli(t, st, "file", "put", "--input", part, "--path", "/logs/x.csv").want(t, 0)
+		cli(t, st, "file", "put", "--yes", "--input", part, "--path", "/logs/x.csv").want(t, 0)
 		var res types.FileTransferResult
-		cli(t, st, "file", "put", "--input", part, "--path", "/logs/x.csv", "--append", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "file", "put", "--yes", "--input", part, "--path", "/logs/x.csv", "--append", "--format", "json").want(t, 0).decode(t, &res)
 		if !res.Append || res.Length != 5 {
 			t.Errorf("append: %+v", res)
 		}
-		cli(t, st, "file", "put", "--input", part, "--path", "/logs/x.csv", "--append").want(t, 0).has(t, "Appended /logs/x.csv to")
+		cli(t, st, "file", "put", "--yes", "--input", part, "--path", "/logs/x.csv", "--append").want(t, 0).has(t, "Appended /logs/x.csv to")
 		if r := cli(t, st, "file", "get", "--path", "/logs/x.csv", "--output", "-").want(t, 0); r.stdout != "line\nline\nline\n" {
 			t.Errorf("after two appends: %q", r.stdout)
 		}
@@ -956,40 +956,40 @@ func TestSeveralControls(t *testing.T) {
 	}
 
 	var res types.OperateResult
-	cli(t, st, "operate", "--type", "crob", "--index", "1,3", "--op", "latch-on", "--mode", "direct", "--format", "json").want(t, 0).decode(t, &res)
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1,3", "--op", "latch-on", "--mode", "direct", "--format", "json").want(t, 0).decode(t, &res)
 	if res.Status != "SUCCESS" || len(res.Controls) != 2 || res.Controls[1].Index != 3 || res.Controls[1].Status != "SUCCESS" || res.Error != nil {
 		t.Errorf("two controls: %+v", res)
 	}
 	if !on(1) {
 		t.Error("output 1 was not operated")
 	}
-	r := cli(t, st, "operate", "--type", "crob", "--index", "1,3", "--op", "latch-off", "--mode", "direct").want(t, 0)
+	r := cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1,3", "--op", "latch-off", "--mode", "direct").want(t, 0)
 	r.has(t, "g12v1 index 1,3: LATCH_OFF", "\n  index 1     LATCH_OFF      SUCCESS", "\n  index 3     LATCH_OFF      SUCCESS")
-	if n := len(strings.Split(strings.TrimSpace(cli(t, st, "operate", "--type", "crob", "--index", "1,3", "--op", "latch-on", "--mode", "direct", "--format", "table").want(t, 0).stdout), "\n")); n != 4 {
+	if n := len(strings.Split(strings.TrimSpace(cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1,3", "--op", "latch-on", "--mode", "direct", "--format", "table").want(t, 0).stdout), "\n")); n != 4 {
 		t.Errorf("table: %d lines, want a header, a rule and a row per control", n)
 	}
 
 	// A direct operate refused for some controls executed the others: a partial result.
-	cli(t, st, "operate", "--type", "crob", "--index", "1,2", "--op", "latch-off", "--mode", "direct", "--format", "json").want(t, 7).decode(t, &res)
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1,2", "--op", "latch-off", "--mode", "direct", "--format", "json").want(t, 7).decode(t, &res)
 	if res.Status != "LOCAL" || res.Controls[0].Status != "SUCCESS" || res.Controls[1].Status != "LOCAL" || res.Error == nil || res.Error.Code != "command_refused" {
 		t.Errorf("partial: %+v", res)
 	}
 	if on(1) {
 		t.Error("the control that succeeded was not executed")
 	}
-	cli(t, st, "operate", "--type", "crob", "--index", "1,2", "--op", "latch-on", "--mode", "direct").want(t, 7).has(t, "error: the outstation refused the control")
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1,2", "--op", "latch-on", "--mode", "direct").want(t, 7).has(t, "error: the outstation refused the control")
 	// With select-before-operate a refusal is fatal, and every status is named.
-	cli(t, st, "operate", "--type", "crob", "--index", "1,2", "--op", "latch-on").want(t, 6).errHas(t, "statuses: index 1 SUCCESS, index 2 LOCAL")
-	cli(t, st, "operate", "--type", "crob", "--index", "2,9", "--op", "latch-on", "--mode", "direct").want(t, 6).errHas(t, "statuses: index 2 LOCAL, index 9 NOT_SUPPORTED")
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1,2", "--op", "latch-on").want(t, 6).errHas(t, "statuses: index 1 SUCCESS, index 2 LOCAL")
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "2,9", "--op", "latch-on", "--mode", "direct").want(t, 6).errHas(t, "statuses: index 2 LOCAL, index 9 NOT_SUPPORTED")
 
 	// Set-points: one value for all, or one per index.
-	cli(t, st, "operate", "--type", "analog", "--index", "0,5", "--value", "20,30", "--mode", "direct", "--format", "json").want(t, 7).decode(t, &res)
+	cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0,5", "--value", "20,30", "--mode", "direct", "--format", "json").want(t, 7).decode(t, &res)
 	if res.Object != "g41v1" || *res.Controls[0].Value != 20 || *res.Controls[1].Value != 30 || res.Controls[1].Status != "NOT_SUPPORTED" {
 		t.Errorf("set-points: %+v", res)
 	}
-	cli(t, st, "operate", "--type", "analog", "--index", "0", "--value", "20.5").want(t, 0).has(t, "g41v3 index 0: 20.5")
-	cli(t, st, "operate", "--type", "analog", "--index", "0,5", "--value", "1.5", "--mode", "direct").want(t, 7).has(t, "set-points", "index 5     1.5")
-	cli(t, st, "operate", "--type", "crob", "--index", "1,3", "--op", "latch-on", "--mode", "direct-no-ack", "--broadcast", "confirm").want(t, 0).has(t, "index 1,3")
+	cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0", "--value", "20.5").want(t, 0).has(t, "g41v3 index 0: 20.5")
+	cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0,5", "--value", "1.5", "--mode", "direct").want(t, 7).has(t, "set-points", "index 5     1.5")
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1,3", "--op", "latch-on", "--mode", "direct-no-ack", "--broadcast", "confirm").want(t, 0).has(t, "index 1,3")
 	for _, args := range [][]string{
 		{"--type", "crob", "--index", "1,1", "--op", "latch-on"},
 		{"--type", "crob", "--index", "1,x", "--op", "latch-on"},
@@ -997,7 +997,7 @@ func TestSeveralControls(t *testing.T) {
 		{"--type", "analog", "--index", "0", "--value", "1,x"},
 		{"--type", "analog", "--index", "0,5", "--value", "1,1.5", "--variation", "2"},
 	} {
-		cli(t, st, append([]string{"operate"}, args...)...).want(t, 3)
+		cli(t, st, append([]string{"operate", "--yes"}, args...)...).want(t, 3)
 	}
 }
 
@@ -1008,18 +1008,18 @@ func TestManagementRestartAndDeadbands(t *testing.T) {
 	t.Run("manage", func(t *testing.T) {
 		for _, f := range []string{"initialize-data", "initialize-application", "start-application", "stop-application"} {
 			var res types.ConfirmedResult
-			cli(t, st, "manage", "--function", f, "--format", "json").want(t, 0).decode(t, &res)
+			cli(t, st, "manage", "--yes", "--function", f, "--format", "json").want(t, 0).decode(t, &res)
 			if res.Request != f || res.Function == "" {
 				t.Errorf("%s: %+v", f, res)
 			}
 		}
-		kind, code := cli(t, st, "manage", "--function", "save-configuration", "--format", "json").want(t, 6).errorCode(t)
+		kind, code := cli(t, st, "manage", "--yes", "--function", "save-configuration", "--format", "json").want(t, 6).errorCode(t)
 		if kind != "refused" || code != "no_func_code_support" {
 			t.Errorf("refused function: %s/%s", kind, code)
 		}
-		cli(t, st, "manage", "--function", "start-application", "--format", "table").want(t, 0).has(t, "START_APPL")
-		cli(t, st, "manage", "--function", "reboot").want(t, 3)
-		run(t, "client", "manage", "--ip", "127.0.0.1").want(t, 2)
+		cli(t, st, "manage", "--yes", "--function", "start-application", "--format", "table").want(t, 0).has(t, "START_APPL")
+		cli(t, st, "manage", "--yes", "--function", "reboot").want(t, 3)
+		run(t, "client", "manage", "--yes", "--ip", "127.0.0.1").want(t, 2)
 		managed := map[string]bool{}
 		for _, e := range st.Events() {
 			if e.Event == "manage" {
@@ -1037,7 +1037,7 @@ func TestManagementRestartAndDeadbands(t *testing.T) {
 			t.Errorf("IIN: %q", res.IIN)
 		}
 		var cr types.ConfirmedResult
-		cli(t, st, "clear-restart", "--format", "json").want(t, 0).decode(t, &cr)
+		cli(t, st, "clear-restart", "--yes", "--format", "json").want(t, 0).decode(t, &cr)
 		if cr.Request != "clear-restart" {
 			t.Errorf("clear-restart: %+v", cr)
 		}
@@ -1048,14 +1048,14 @@ func TestManagementRestartAndDeadbands(t *testing.T) {
 	})
 	t.Run("deadbands", func(t *testing.T) {
 		var res types.ConfirmedResult
-		cli(t, st, "write-deadband", "--index", "0,1", "--value", "2.5", "--format", "json").want(t, 0).decode(t, &res)
+		cli(t, st, "write-deadband", "--yes", "--index", "0,1", "--value", "2.5", "--format", "json").want(t, 0).decode(t, &res)
 		if res.Request != "write-deadband" || res.Objects[0] != "g34v3" || res.Range != "0,1" || res.Value == nil || *res.Value != 2.5 {
 			t.Errorf("write-deadband: %+v", res)
 		}
 		cli(t, st, "read", "--object", "g34v3", "--range", "0-1").want(t, 0).has(t, "2.5")
-		cli(t, st, "write-deadband", "--index", "0", "--value", "7").want(t, 0).has(t, "write-deadband (g34v2 0 = 7)")
-		cli(t, st, "write-deadband", "--index", "0", "--value", "300", "--variation", "1").want(t, 0)
-		cli(t, st, "write-deadband", "--index", "9", "--value", "1").want(t, 6)
+		cli(t, st, "write-deadband", "--yes", "--index", "0", "--value", "7").want(t, 0).has(t, "write-deadband (g34v2 0 = 7)")
+		cli(t, st, "write-deadband", "--yes", "--index", "0", "--value", "300", "--variation", "1").want(t, 0)
+		cli(t, st, "write-deadband", "--yes", "--index", "9", "--value", "1").want(t, 6)
 		for _, args := range [][]string{
 			{"--index", "0", "--value", "-1"},
 			{"--index", "0", "--value", "x"},
@@ -1064,7 +1064,7 @@ func TestManagementRestartAndDeadbands(t *testing.T) {
 			{"--index", "0", "--value", "1", "--variation", "4"},
 			{"--index", "0,0", "--value", "1"},
 		} {
-			cli(t, st, append([]string{"write-deadband"}, args...)...).want(t, 3)
+			cli(t, st, append([]string{"write-deadband", "--yes"}, args...)...).want(t, 3)
 		}
 	})
 	t.Run("debug log", func(t *testing.T) {
