@@ -284,3 +284,21 @@ func TestParseSourceAddress(t *testing.T) {
 		t.Errorf("dialer %+v", d)
 	}
 }
+
+func TestMasterDialer(t *testing.T) {
+	if d := MasterDialer(netip.Addr{}, nil); d.Timeout != dialTimeout || d.LocalAddr != nil || d.Control != nil {
+		t.Errorf("dialer without source and prefixes %+v", d)
+	}
+	if d := MasterDialer(netip.MustParseAddr("127.0.0.1"), nil); d.LocalAddr.String() != "127.0.0.1:0" {
+		t.Errorf("dialer from a source %+v", d)
+	}
+	d := MasterDialer(netip.Addr{}, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("2001:db8::/32")})
+	for addr, ok := range map[string]bool{
+		"10.1.2.3:20000": true, "[::ffff:10.1.2.3]:20000": true, "[2001:db8::1]:20000": true,
+		"192.0.2.1:20000": false, "[2001:db9::1]:20000": false, "not an address": false,
+	} {
+		if err := d.Control("tcp4", addr, nil); (err == nil) != ok {
+			t.Errorf("%s: %v, want allowed %v", addr, err, ok)
+		}
+	}
+}

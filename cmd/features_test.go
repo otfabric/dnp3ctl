@@ -209,6 +209,18 @@ func TestDualEndPoint(t *testing.T) {
 		wg.Wait()
 	})
 
+	t.Run("--master-ips", func(t *testing.T) {
+		// The master the outstation dials must be one --master-ips names, as a master that
+		// connects must.
+		port := strconv.Itoa(int(stationtest.FreePort(t)))
+		stop := background(t, "server", "start", "--config", model, "--dial", "tcp://127.0.0.1:"+port, "--master-ips", "192.0.2.1", "--redial-min-delay", "100", "--redial-max-delay", "200")
+		run(t, "client", "poll", "--listen", "127.0.0.1:"+port, "--timeout", "1500").want(t, 4)
+		stop().want(t, 0)
+		stop = background(t, "server", "start", "--config", model, "--dial", "tcp://127.0.0.1:"+port, "--master-ips", "127.0.0.0/8")
+		run(t, "client", "poll", "--listen", "127.0.0.1:"+port).want(t, 0).has(t, "12 objects")
+		stop().want(t, 0)
+	})
+
 	t.Run("the outstation does not connect", func(t *testing.T) {
 		port := strconv.Itoa(int(stationtest.FreePort(t)))
 		r := run(t, "client", "poll", "--listen", "127.0.0.1:"+port, "--timeout", "300", "--format", "json").want(t, 4)

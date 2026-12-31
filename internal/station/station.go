@@ -274,8 +274,10 @@ func (st *Station) serverOptions() ([]server.Option, error) {
 	if st.opts.Logger != nil {
 		opts = append(opts, server.WithLogger(st.opts.Logger))
 	}
-	if st.opts.DialSource.IsValid() {
-		opts = append(opts, server.WithDialer(dnp.SourceDialer(st.opts.DialSource)))
+	if st.opts.DialSource.IsValid() || len(st.opts.MasterIPs) > 0 {
+		// go-dnp3 applies WithMasterIPs to the masters that connect; the master of --dial
+		// is checked by the dialer.
+		opts = append(opts, server.WithDialer(dnp.MasterDialer(st.opts.DialSource, st.opts.MasterIPs)))
 	}
 	return opts, nil
 }

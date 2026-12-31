@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	dnp3 "github.com/otfabric/go-dnp3"
@@ -335,6 +336,31 @@ const dialTimeout = 10 * time.Second
 // port the operating system chooses.
 func SourceDialer(source netip.Addr) *net.Dialer {
 	return &net.Dialer{Timeout: dialTimeout, LocalAddr: &net.TCPAddr{IP: source.AsSlice(), Zone: source.Zone()}}
+}
+
+// MasterDialer is the TCP dialer of `server start --dial`: from source when it is valid,
+// and, with prefixes, only to a master whose IP address lies in one of them (--master-ips),
+// checked on the address the name resolved to before the connection is made.
+func MasterDialer(source netip.Addr, prefixes []netip.Prefix) *net.Dialer {
+	d := &net.Dialer{Timeout: dialTimeout}
+	if source.IsValid() {
+		d.LocalAddr = &net.TCPAddr{IP: source.AsSlice(), Zone: source.Zone()}
+	}
+	if len(prefixes) > 0 {
+		d.Control = func(_, address string, _ syscall.RawConn) error {
+			ap, err := netip.ParseAddrPort(address)
+			if err != nil {
+				return fmt.Errorf("the master at %s: %w", address, err)
+			}
+			for _, p := range prefixes {
+				if p.Contains(ap.Addr().Unmap()) {
+					return nil
+				}
+			}
+			return fmt.Errorf("the master at %s is not among --master-ips", address)
+		}
+	}
+	return d
 }
 
 // ParseSourceAddress parses the IP address of flag; an empty s is the invalid netip.Addr,
