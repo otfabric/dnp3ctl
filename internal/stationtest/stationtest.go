@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/otfabric/dnp3ctl/internal/leakcheck"
 	"github.com/otfabric/dnp3ctl/internal/station"
 	"github.com/otfabric/dnp3ctl/internal/types"
 )
@@ -133,8 +134,14 @@ func (s *Station) HasEvent(kind string) bool {
 
 // Start serves the model on a loopback port until the test ends. edit, when given, changes
 // the options before the outstation is built.
+//
+// It begins a leak check (package leakcheck): when the test has ended and the outstation
+// is closed, every goroutine started and every descriptor opened since Start, by the
+// outstation and by the commands the test ran against it, must be gone. Call Start before
+// anything else of the test that starts goroutines.
 func Start(t testing.TB, model string, edit ...func(*station.Options)) *Station {
 	t.Helper()
+	leakcheck.Check(t)
 	m, err := station.Parse([]byte(model))
 	if err != nil {
 		t.Fatalf("stationtest: model: %v", err)
