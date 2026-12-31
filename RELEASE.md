@@ -1,11 +1,13 @@
 # dnp3ctl Releases
 
-## v0.18.5
+## v0.19.0
 
 **Date:** 2026-12-31
 **Previous release:** v0.18.4
 
-Hardening: tests, platforms, documents, and the findings of a security review. **Breaking for scripts**, twice: the commands that change an outstation need `--yes`, and `client … --listen` over TLS needs `--tls-ca`. Otherwise no command or flag is added; the other changes bring behaviour to the documented contract.
+**Breaking for scripts**, twice: the commands that change an outstation need `--yes` (`client monitor` too when it is given `--time-sync`), and `client … --listen` over TLS needs `--tls-ca`. An `--allow` or `--master-ips` with an empty entry is now refused.
+
+Hardening: tests, platforms, documents, and the findings of a security review. Otherwise no command or flag is added; the other changes bring behaviour to the documented contract.
 
 ### Changed
 
@@ -18,6 +20,7 @@ Hardening: tests, platforms, documents, and the findings of a security review. *
   | `client unsolicited enable`, `client unsolicited disable`, `client assign-class` | always |
   | `client write-attribute`, `client write-deadband`, `client manage` | always |
   | `client file put`, `client file rm` | always |
+  | `client monitor` | with an explicit `--time-sync` other than `none`; the default answer to NEED_TIME and the clearing of the restart indication are the master's obligations (IEEE 1815-2012 clauses 4.5.5, 5.1.1.1.2) and need none |
 
 - **`client … --listen` over TLS needs `--tls-ca`** (breaking). dnp3ctl is the TLS server of that connection, and a TLS server has no system roots to verify its client with: without `--tls-ca` it asked the outstation for no certificate, so the first peer to connect was taken as the outstation. Now the command exits 3 (`invalid_flag_combination`) and does not listen. The help of `--tls-ca`, README, SECURITY.md and docs/exitcodes.md say so.
 - **`client file get` writes the file to disk as it arrives**, to a temporary file in the directory of the output (`.dnp3ctl-get-*.part`; in the temporary directory of the system for `--output -`), and renames it to the output once the transfer completed; a transfer that does not complete removes it. Memory no longer grows with the file, also when the outstation announces no size. Exit codes, the refusal of an existing output without `--force`, and an existing file left alone by a failed transfer are unchanged; with `--force` the output is replaced by a new file (mode 0600) rather than truncated and rewritten.

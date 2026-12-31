@@ -72,7 +72,7 @@ With `client … --listen` dnp3ctl waits for an outstation to connect to it (IEE
 
 ### Commands That Change an Outstation
 
-Each of them needs **`--yes`** on its command line: without it the command exits 2 (`confirmation_required`) and sends nothing. The flag has no environment variable, so that a variable left in the shell cannot confirm a change.
+Each of them, and `client monitor` with an explicit `--time-sync` other than `none`, needs **`--yes`** on its command line: without it the command exits 2 (`confirmation_required`) and sends nothing. The flag has no environment variable, so that a variable left in the shell cannot confirm a change.
 
 - **`client operate`** operates outputs and changes set-points. On real equipment this opens and closes breakers, starts pumps and changes what a plant does. Know what an index controls before sending to it. Everything is validated before anything is sent, and a control is sent exactly once, also with `--retries`
 - **`client time-sync`** changes the outstation's clock, and with it the time stamps of its events

@@ -81,6 +81,18 @@ func TestMonitorTimeSync(t *testing.T) {
 			if tc.mode != "" {
 				args = append(args, "--time-sync", tc.mode)
 			}
+			if tc.mode != "" && tc.mode != "none" {
+				// It changes the outstation: refused without --yes, and nothing is sent.
+				r := cli(t, st, append(args, "--format", "json")...).want(t, 2)
+				if _, code := r.errorCode(t); code != "confirmation_required" {
+					t.Errorf("--time-sync %s without --yes: code %q", tc.mode, code)
+				}
+				st.Sync(t)
+				if n := len(functions(st)); n != 0 {
+					t.Errorf("--time-sync %s without --yes sent %d requests", tc.mode, n)
+				}
+				args = append(args, "--yes")
+			}
 			cli(t, st, args...).want(t, 0)
 			st.Sync(t)
 			got := functions(st)
@@ -95,7 +107,7 @@ func TestMonitorTimeSync(t *testing.T) {
 		})
 	}
 	st := stationtest.Start(t, stationtest.Model)
-	cli(t, st, "monitor", "--time-sync", "sometimes").want(t, 3).errHas(t, "invalid --time-sync")
+	cli(t, st, "monitor", "--time-sync", "sometimes", "--yes").want(t, 3).errHas(t, "invalid --time-sync")
 }
 
 // The options of a long-running master: jitter, automatic event polls, the queue limit,

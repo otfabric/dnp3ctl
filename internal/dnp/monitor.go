@@ -51,6 +51,14 @@ func TimeSyncModes() map[string]string {
 	}
 }
 
+// MonitorChangesOutstation reports whether cfg asks the monitor to change the outstation
+// beyond what IEEE 1815-2012 asks of every master: an explicit --time-sync other than none,
+// which sets the outstation's clock or clears its NEED_TIME. Such a monitor needs --yes.
+func MonitorChangesOutstation(cfg *config.MonitorConfig) bool {
+	mode := strings.ToLower(strings.TrimSpace(cfg.TimeSync))
+	return mode != "" && mode != "none"
+}
+
 // monitorOptions returns the options of cfg that only a long-running master has, and the
 // listener of --dual-endpoint, which the caller closes when it is not handed to a client.
 func monitorOptions(cfg *config.MonitorConfig, listen bool) ([]client.Option, net.Listener, error) {
