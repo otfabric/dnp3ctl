@@ -1,4 +1,4 @@
-.PHONY: fuzz help all run test test-386 test-cpu1 coverage coverage-pkg-check cover compile cross lint lint-ci fmt fmt-check vet vuln build build-nocheck build-all release-all install clean e2e docs-check
+.PHONY: fuzz help all run test test-386 test-cpu1 interop coverage coverage-pkg-check cover compile cross lint lint-ci fmt fmt-check vet vuln build build-nocheck build-all release-all install clean e2e docs-check
 
 help: ## This help
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -68,6 +68,10 @@ test-cpu1: ## Run the tests and the e2e suite on one processor (GOMAXPROCS=1), t
 	@go build $(LDFLAGS) -o bin/dnp3ctl $(APP_SRC)
 	@echo "Running the e2e suite on one processor"
 	@GOMAXPROCS=1 DNP3CTL_E2E_BIN=$(CURDIR)/bin/dnp3ctl DNP3CTL_E2E_VERSION=$(VERSION) go test -count=1 -cpu 1 -tags=e2e ./e2e/...
+
+interop: ## Run the commands against the reference outstations of otfabric/dnp3-interop (needs Docker; fails without it)
+	@echo "Running the interoperability suite (Docker)"
+	@DNP3CTL_REQUIRE_INTEROP=1 go test -count=1 -tags=interop -v ./interop/...
 
 coverage: ## Run tests with whole-module coverage (writes coverage.out); fails below COVERAGE_MIN percent
 	@echo "Running tests with coverage"
