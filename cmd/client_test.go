@@ -440,6 +440,28 @@ func TestFiles(t *testing.T) {
 		cli(t, st, "file", "get", "--path", "/nope", "--output", filepath.Join(dir, "x")).want(t, 6)
 		cli(t, st, "file", "get", "--path", "/", "--output", "").want(t, 3)
 		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", filepath.Join(dir, "no", "dir", "x")).want(t, 10)
+
+		// A name from the outstation's side that leaves the current directory is refused
+		// before anything is sent: --output names the file then.
+		t.Chdir(dir)
+		cli(t, st, "file", "get", "--path", "/records/..").want(t, 3).errHas(t, "set --output")
+		cli(t, st, "file", "get", "--path", `\..`, "--force").want(t, 3).errHas(t, "set --output")
+		t.Chdir(wd)
+
+		// An existing file is left alone: without --force the transfer is refused, and with
+		// --force a transfer that fails does not truncate it (the file is replaced only once
+		// the whole content has arrived).
+		keep := filepath.Join(dir, "keep.txt")
+		if err := os.WriteFile(keep, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", keep).want(t, 3).errHas(t, "pass --force")
+		cli(t, st, "file", "get", "--path", "/nope", "--output", keep, "--force").want(t, 6)
+		if data, err := os.ReadFile(filepath.Clean(keep)); err != nil || string(data) != "keep" {
+			t.Errorf("the existing file after refused and failed transfers: %q, %v", data, err)
+		}
+		// --output names a directory: the file cannot be created there (exit code 10).
+		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", dir, "--force").want(t, 10)
 	})
 	t.Run("put and rm", func(t *testing.T) {
 		in := filepath.Join(dir, "settings.xml")
