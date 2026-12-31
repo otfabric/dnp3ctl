@@ -97,9 +97,16 @@ func TestNonFiniteValues(t *testing.T) {
 			}
 			return n
 		}
+		// The monitor ends with the test, also when the test fails before it reads the
+		// result: no command is left running behind it.
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
 		done := make(chan result, 1)
-		go func() { done <- cli(t, other, "monitor", "--object", "g32", "--count", "4", "--format", "json") }()
-		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() == 1 })
+		go func() {
+			args := append(append([]string{"client", "monitor"}, target(other)...), "--object", "g32", "--count", "4", "--format", "json")
+			done <- runCtx(t, ctx, args...)
+		}()
+		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() >= 1 })
 		db := other.Server().Database()
 		for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 7.5} {
 			_ = db.UpdateAnalogInput(0, app.Analog{Value: v, Flags: app.FlagOnline})

@@ -1,5 +1,32 @@
 # dnp3ctl Releases
 
+## v0.18.5
+
+**Date:** 2026-12-31
+**Previous release:** v0.18.4
+
+Hardening: tests, platforms and documents. No command or flag is added; two error cases change, both toward the documented contract.
+
+### Changed
+
+- **`client file get` without `--output`** names the local file after the base name of `--path` only when that is a file name in the current directory. A base name of `..` (`--path /records/..`), a drive (`C:x`) or a device of Windows (`NUL`) is now refused with exit code 3 and a request for `--output`, before anything is sent; before, it was tried as a path. An explicit `--output` is used as given.
+- **An environment variable that cannot be parsed** (`DNP3CTL_PORT=banana`) still stops dnp3ctl with exit code 3, and its error now follows `--format json` on the command line: the JSON `error` object on stdout, as docs/exitcodes.md says of every fatal error. Before, it was always the `error:` line on stderr. `server generate-config`, whose `--format` is the format of its model, keeps the line.
+
+### Tests and CI
+
+- The tests now run on linux/arm64, macOS and Windows, as linux/386 (a 32-bit `int`, as on the linux/arm/v7 release target) and on one processor with the e2e suite of the binary, on every pull request; the e2e suite ran nightly only. Windows found two tests that assumed Unix paths or a fast machine; both are fixed.
+- `make interop` runs `client poll`, `read`, `operate`, `time-sync` and `ping` against the outstations of opendnp3 3.1.2, DSC go-dnp3 v0.11.0, cB-Sigma dnp3 v0.3.2 and dnp3py 0.6.0 (dnp3-interop v0.13.3, pinned by digest), on every pull request on amd64 and arm64. Until now dnp3ctl had no test against another implementation of its own.
+- Every test with an outstation, and the test packages as a whole, fail when a goroutine or a file descriptor is left behind (`internal/leakcheck`).
+- New: every client command rejects bad flags, values, combinations and environment variables with the documented exit code and JSON error kind and sends nothing; every example of the README runs against the simulated outstation; keys and passwords from files and the environment appear nowhere in the output, `--debug` included; `client file get` leaves an existing file alone when a transfer is refused or fails.
+
+### Documentation
+
+- New TESTING.md (what each kind of test shows, the platforms, the interoperability suite), LIMITATIONS.md (scope, verification, resources, platforms) and ARCHITECTURE.md (packages, the flow of a command, goroutines). LIMITATIONS.md records that `client file get` holds a file in memory, and that an outstation that announces no size bounds it by nothing.
+- The README's answer on tested stacks names the dnp3-interop release of go-dnp3 v1.27.0 (v0.13.2; it named v0.12.1 of go-dnp3 v1.16.0).
+- otfabric/engineering policy 1.12 (was 1.11).
+
+---
+
 ## v0.18.4
 
 **Date:** 2026-12-31

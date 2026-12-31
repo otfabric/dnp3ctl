@@ -440,6 +440,28 @@ func TestFiles(t *testing.T) {
 		cli(t, st, "file", "get", "--path", "/nope", "--output", filepath.Join(dir, "x")).want(t, 6)
 		cli(t, st, "file", "get", "--path", "/", "--output", "").want(t, 3)
 		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", filepath.Join(dir, "no", "dir", "x")).want(t, 10)
+
+		// A name from the outstation's side that leaves the current directory is refused
+		// before anything is sent: --output names the file then.
+		t.Chdir(dir)
+		cli(t, st, "file", "get", "--path", "/records/..").want(t, 3).errHas(t, "set --output")
+		cli(t, st, "file", "get", "--path", `\..`, "--force").want(t, 3).errHas(t, "set --output")
+		t.Chdir(wd)
+
+		// An existing file is left alone: without --force the transfer is refused, and with
+		// --force a transfer that fails does not truncate it (the file is replaced only once
+		// the whole content has arrived).
+		keep := filepath.Join(dir, "keep.txt")
+		if err := os.WriteFile(keep, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", keep).want(t, 3).errHas(t, "pass --force")
+		cli(t, st, "file", "get", "--path", "/nope", "--output", keep, "--force").want(t, 6)
+		if data, err := os.ReadFile(filepath.Clean(keep)); err != nil || string(data) != "keep" {
+			t.Errorf("the existing file after refused and failed transfers: %q, %v", data, err)
+		}
+		// --output names a directory: the file cannot be created there (exit code 10).
+		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", dir, "--force").want(t, 10)
 	})
 	t.Run("put and rm", func(t *testing.T) {
 		in := filepath.Join(dir, "settings.xml")
@@ -521,7 +543,7 @@ func TestMonitor(t *testing.T) {
 			args := append(append([]string{"client", "monitor"}, target(other)...), "--object", "g32", "--count", "2", "--format", "json")
 			done <- runTo(t, stdout, args...)
 		}()
-		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() == 1 })
+		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() >= 1 })
 		_ = other.Server().Database().UpdateAnalogInput(1, app.Analog{Value: 100, Flags: app.FlagOnline})
 		select {
 		case <-stdout.lines:
@@ -551,12 +573,15 @@ func TestMonitor(t *testing.T) {
 		}
 		done := make(chan result, 1)
 		go func() { done <- cli(t, other, "monitor", "--object", "g32", "--count", "1", "--format", "json") }()
-		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() == 1 })
+		// The master may enable unsolicited responses more than once before the restart (a
+		// slow machine: the Windows runner): what matters is that it enables them again after.
+		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() >= 1 })
 		eventually(t, "DEVICE_RESTART to be cleared", cleared.Load)
+		before := enables()
 		// After a restart the outstation has forgotten the enabled classes: the master's
 		// restart procedure enables them again, and events keep coming.
 		other.Server().Restart()
-		eventually(t, "unsolicited responses to be enabled again", func() bool { return enables() == 2 })
+		eventually(t, "unsolicited responses to be enabled again", func() bool { return enables() > before })
 		_ = other.Server().Database().UpdateAnalogInput(1, app.Analog{Value: 7, Flags: app.FlagOnline})
 		r := (<-done).want(t, 0).errHas(t, "the outstation reported a restart")
 		if lines := r.lines(t); len(lines) != 1 || lines[0]["unsolicited"] != true {

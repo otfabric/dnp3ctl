@@ -6,7 +6,7 @@ Command-line toolkit for DNP3 (IEEE 1815) built on [go-dnp3](https://github.com/
 
 ## Organisation standards
 
-This repository follows **otfabric/engineering policy 1.11**, profile **cli** (`.otfabric/policy.yaml`, mode `enforce`). Where this file and the organisation standards disagree, this file wins here — say so in your report.
+This repository follows **otfabric/engineering policy 1.12**, profile **cli** (`.otfabric/policy.yaml`, mode `enforce`). Where this file and the organisation standards disagree, this file wins here — say so in your report.
 
 ## Where the truth lives
 
@@ -16,6 +16,9 @@ This repository follows **otfabric/engineering policy 1.11**, profile **cli** (`
 | JSON output contract | docs/json-output.md |
 | Commands and usage | README.md |
 | How to contribute | CONTRIBUTING.md |
+| What is tested, where, on which platforms | TESTING.md |
+| What is not implemented or not verified | LIMITATIONS.md |
+| Packages and the flow of a command | ARCHITECTURE.md |
 | Protocol behaviour | go-dnp3 |
 | Release history | RELEASE.md (`## vX.Y.Z` … `---`) |
 
@@ -34,7 +37,9 @@ This repository follows **otfabric/engineering policy 1.11**, profile **cli** (`
 |---|---|
 | anything | `make check` |
 | the command line, exit codes or `main` | `make e2e` (builds the binary and runs it) |
-| 32-bit relevant code (linux/arm/v7 is a release target) | `make cross` |
+| 32-bit relevant code (linux/arm/v7 is a release target) | `make cross`, and `make test-386` on a linux/amd64 host |
+| timing of tests | `make test-cpu1` (one processor, e2e included) |
+| what goes on the wire | `make interop` (Docker) |
 
 ## Definition of Done
 

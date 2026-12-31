@@ -172,10 +172,12 @@ func CheckFileGet(cfg *config.FileGetConfig) error {
 		return err
 	}
 	out := GetOutput(cfg)
-	switch out {
-	case "-":
+	switch {
+	case out == "-":
 		return nil
-	case "", ".", "/":
+	case out == "", out == ".", out == "/", cfg.Output == "" && !filepath.IsLocal(out):
+		// The name comes from the outstation's side: it must name a file in the current
+		// directory, not "..", a drive (C:x) or a device of Windows (NUL, COM1).
 		return fmt.Errorf("cannot name the local file after --path %q: set --output", cfg.Path)
 	}
 	if _, err := os.Stat(out); err == nil && !cfg.Force {
