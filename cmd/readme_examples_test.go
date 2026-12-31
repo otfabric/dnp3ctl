@@ -4,7 +4,9 @@ package cmd
 
 import (
 	"bufio"
+	"context"
 	"encoding/hex"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/otfabric/dnp3ctl/internal/stationtest"
 )
@@ -79,9 +82,7 @@ func readmeExamples(t *testing.T) []example {
 			}
 			words := shellWords(t, part)
 			e := example{line: n, args: words[1:], env: map[string]string{}}
-			for k, v := range env {
-				e.env[k] = v
-			}
+			maps.Copy(e.env, env)
 			block = append(block, e)
 		}
 	}
@@ -233,7 +234,7 @@ func TestReadmeExamplesRun(t *testing.T) {
 		}
 		switch strings.Join(args[:min(2, len(args))], " ") {
 		case "client monitor":
-			args = setFlag(args, "--duration", "1")
+			args = setFlag(setFlag(args, "--duration", "1"), "--count", "1")
 		case "client ping":
 			args = setFlag(setFlag(args, "--count", "2"), "--interval", "100")
 		case "server start":
@@ -252,11 +253,20 @@ func TestReadmeExamplesRun(t *testing.T) {
 			if _, i := flagValue(args, "--timeout"); i < 0 {
 				args = append(args, "--timeout", "3000")
 			}
+			if _, i := flagValue(args, "--listen"); i >= 0 {
+				// No outstation connects to it: the command ends at its timeout (4).
+				args = setFlag(args, "--timeout", "300")
+			}
 		}
 		for k, v := range e.env {
 			t.Setenv(k, v)
 		}
-		r := run(t, args...)
+		var r result
+		if strings.Join(args[:min(2, len(args))], " ") == "server start" {
+			r = runUntilFirstLine(t, args...)
+		} else {
+			r = run(t, args...)
+		}
 		for k := range e.env {
 			t.Setenv(k, "")
 		}
@@ -266,4 +276,25 @@ func TestReadmeExamplesRun(t *testing.T) {
 				e.line, strings.Join(e.args, " "), strings.Join(args, " "), r.code, r.stderr)
 		}
 	}
+}
+
+// runUntilFirstLine runs a streaming command and stops it as a signal does once it has
+// written its first line (a server's listening event), or when it ends by itself (its
+// --duration, or an error).
+func runUntilFirstLine(t *testing.T, args ...string) result {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	stdout := newLineBuffer()
+	var stderr syncBuffer
+	done := make(chan int, 1)
+	go func() { done <- Run(ctx, args, stdout, &stderr) }()
+	var code int
+	select {
+	case <-stdout.lines:
+		cancel()
+		code = <-done
+	case code = <-done:
+	}
+	return result{stdout.String(), stderr.String(), code}
 }

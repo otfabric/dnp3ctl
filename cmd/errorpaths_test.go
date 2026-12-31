@@ -188,7 +188,9 @@ func TestOtherCommandsRejectBadInput(t *testing.T) {
 		{[]string{"discover", "--subnets", "127.0.0.1", "--ports", "0"}, 3, "invalid port"},
 		{[]string{"discover", "--subnets", "127.0.0.1", "--outstations", "70000"}, 3, ""},
 		{[]string{"discover", "--subnets", "127.0.0.1", "--parallel", "0"}, 3, ""},
-		{[]string{"server", "start", "--config", filepath.Join(dir, "missing.yaml"), "--port", "0"}, 3, "no such file"},
+		// The text of a missing file is the system's: "no such file", or on Windows "cannot
+		// find the file".
+		{[]string{"server", "start", "--config", filepath.Join(dir, "missing.yaml"), "--port", "0"}, 3, "missing.yaml"},
 		{[]string{"server", "start", "--config", bad, "--port", "0"}, 3, "yaml"},
 		{[]string{"server", "start", "--config", invalid, "--port", "0"}, 3, ""},
 		{[]string{"server", "start", "--port", "0", "--udp-peer", "127.0.0.1:1"}, 3, ""},

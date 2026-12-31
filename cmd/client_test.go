@@ -543,7 +543,7 @@ func TestMonitor(t *testing.T) {
 			args := append(append([]string{"client", "monitor"}, target(other)...), "--object", "g32", "--count", "2", "--format", "json")
 			done <- runTo(t, stdout, args...)
 		}()
-		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() == 1 })
+		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() >= 1 })
 		_ = other.Server().Database().UpdateAnalogInput(1, app.Analog{Value: 100, Flags: app.FlagOnline})
 		select {
 		case <-stdout.lines:
@@ -573,12 +573,15 @@ func TestMonitor(t *testing.T) {
 		}
 		done := make(chan result, 1)
 		go func() { done <- cli(t, other, "monitor", "--object", "g32", "--count", "1", "--format", "json") }()
-		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() == 1 })
+		// The master may enable unsolicited responses more than once before the restart (a
+		// slow machine: the Windows runner): what matters is that it enables them again after.
+		eventually(t, "unsolicited responses to be enabled", func() bool { return enables() >= 1 })
 		eventually(t, "DEVICE_RESTART to be cleared", cleared.Load)
+		before := enables()
 		// After a restart the outstation has forgotten the enabled classes: the master's
 		// restart procedure enables them again, and events keep coming.
 		other.Server().Restart()
-		eventually(t, "unsolicited responses to be enabled again", func() bool { return enables() == 2 })
+		eventually(t, "unsolicited responses to be enabled again", func() bool { return enables() > before })
 		_ = other.Server().Database().UpdateAnalogInput(1, app.Analog{Value: 7, Flags: app.FlagOnline})
 		r := (<-done).want(t, 0).errHas(t, "the outstation reported a restart")
 		if lines := r.lines(t); len(lines) != 1 || lines[0]["unsolicited"] != true {
