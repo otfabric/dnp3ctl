@@ -14,11 +14,11 @@ import (
 // LoadFromEnv populates tagged fields from the process environment.
 // Malformed numeric or boolean values produce errors (joined when multiple vars fail).
 func LoadFromEnv(cfg any) error {
-	return loadFromEnvWith(cfg, Getenv)
+	return loadFromEnvWith(cfg, LookupEnv)
 }
 
 // loadFromEnvWith is [LoadFromEnv] with getenv in place of the process environment.
-func loadFromEnvWith(cfg any, getenv func(string) string) error {
+func loadFromEnvWith(cfg any, getenv func(string) (string, bool)) error {
 	v := reflect.ValueOf(cfg)
 	if v.Kind() != reflect.Pointer || v.Elem().Kind() != reflect.Struct {
 		return nil
@@ -49,7 +49,23 @@ func Getenv(name string) string {
 	return ""
 }
 
-func loadFromEnvStruct(v reflect.Value, getenv func(string) string) error {
+// LookupEnv is [Getenv] that also reports whether the variable is set, under either
+// spelling, empty included.
+func LookupEnv(name string) (string, bool) {
+	if v := Getenv(name); v != "" {
+		return v, true
+	}
+	if _, ok := os.LookupEnv(name); ok {
+		return "", true
+	}
+	if old, ok := legacyEnv[name]; ok {
+		_, set := os.LookupEnv(old)
+		return "", set
+	}
+	return "", false
+}
+
+func loadFromEnvStruct(v reflect.Value, getenv func(string) (string, bool)) error {
 	t := v.Type()
 	var errs []error
 	for i := 0; i < v.NumField(); i++ {
@@ -68,8 +84,14 @@ func loadFromEnvStruct(v reflect.Value, getenv func(string) string) error {
 		if tag == "" {
 			continue
 		}
-		envValue := getenv(tag)
+		envValue, set := getenv(tag)
 		if envValue == "" {
+			// An empty variable is one not set, but for a list tagged empty:"refuse" (an
+			// address list): set empty, it is a list given empty, which the command refuses,
+			// never a list not given that would mean "any address".
+			if set && sf.Tag.Get("empty") == "refuse" && field.Kind() == reflect.Slice {
+				field.Set(reflect.ValueOf([]string{}))
+			}
 			continue
 		}
 		switch field.Kind() {

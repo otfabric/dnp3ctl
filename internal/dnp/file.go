@@ -7,8 +7,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path"
@@ -172,15 +174,32 @@ func CheckFileGet(cfg *config.FileGetConfig) error {
 	}
 	out := GetOutput(cfg)
 	switch {
-	case out == "-":
+	case cfg.Output == "-":
 		return nil
-	case out == "", out == ".", out == "/", cfg.Output == "" && !filepath.IsLocal(out):
+	case out == "", out == ".", out == "/", out == "-", cfg.Output == "" && !filepath.IsLocal(out):
 		// The name comes from the outstation's side: it must name a file in the current
-		// directory, not "..", a drive (C:x) or a device of Windows (NUL, COM1).
+		// directory, not "..", a drive (C:x), a device of Windows (NUL, COM1) or "-",
+		// which would mean stdout.
 		return fmt.Errorf("cannot name the local file after --path %q: set --output", cfg.Path)
 	}
-	if _, err := os.Stat(out); err == nil && !cfg.Force {
-		return errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to overwrite it", out), nil)
+	return checkOutput(out, cfg.Force)
+}
+
+// checkOutput refuses an output that exists, without force; with force, one that is
+// neither a regular file nor a symbolic link (a device, a directory): the output is
+// replaced by a rename, which replaces a symbolic link itself and not what it points to,
+// and which a device must not be.
+func checkOutput(out string, force bool) error {
+	fi, err := os.Lstat(out)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return errs.Output(errs.CodeOutputFileCreateFailed, err)
+	case !force:
+		return errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to replace it", out), os.ErrExist)
+	case !fi.Mode().IsRegular() && fi.Mode()&os.ModeSymlink == 0:
+		return errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s is not a regular file: --force replaces only a file or a symbolic link; use --output - to write to stdout", out), nil)
 	}
 	return nil
 }
@@ -193,17 +212,17 @@ func CheckFileGet(cfg *config.FileGetConfig) error {
 // transfer leaves no local file and does not touch an existing one.
 func FileGet(ctx context.Context, cfg *config.FileGetConfig, trace, content io.Writer) (*types.FileTransferResult, error) {
 	out := GetOutput(cfg)
-	s, err := Dial(ctx, &cfg.ConnConfig, trace)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = s.Close() }()
 	dir := os.TempDir()
 	if out != "-" {
 		dir = filepath.Dir(filepath.Clean(out))
 	}
 	tmp, err := os.CreateTemp(dir, ".dnp3ctl-get-*.part")
 	if err != nil {
+		if out == "-" {
+			// The file goes to stdout through a temporary file, so that memory stays bounded.
+			return nil, errs.New(errs.KindOutput, errs.CodeOutputFileCreateFailed,
+				fmt.Sprintf("--output - needs a writable temporary directory (%s): set TMPDIR to one: %v", dir, err), err)
+		}
 		return nil, errs.Output(errs.CodeOutputFileCreateFailed, err)
 	}
 	kept := false
@@ -213,6 +232,11 @@ func FileGet(ctx context.Context, cfg *config.FileGetConfig, trace, content io.W
 			_ = os.Remove(tmp.Name())
 		}
 	}()
+	s, err := Dial(ctx, &cfg.ConnConfig, trace)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = s.Close() }()
 	sum := sha256.New()
 	w := &writeErr{w: io.MultiWriter(tmp, sum)}
 	var n int64
@@ -246,17 +270,58 @@ func FileGet(ctx context.Context, cfg *config.FileGetConfig, trace, content io.W
 	if err := tmp.Close(); err != nil {
 		return nil, errs.Output(errs.CodeOutputFileWriteFailed, err)
 	}
-	if !cfg.Force {
-		if _, err := os.Lstat(out); err == nil {
-			return nil, errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to overwrite it", out), os.ErrExist)
-		}
+	if err := checkOutput(out, cfg.Force); err != nil {
+		return nil, err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Clean(out)); err != nil {
+	if cfg.Force {
+		err = os.Rename(tmp.Name(), filepath.Clean(out))
+	} else {
+		err = placeNew(tmp.Name(), filepath.Clean(out))
+	}
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return nil, errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to replace it", out), err)
+	case err != nil:
 		return nil, errs.Output(errs.CodeOutputFileCreateFailed, err)
 	}
 	kept = true
 	res.Local = out
 	return res, nil
+}
+
+// hardLink makes a hard link; a variable so that tests can take the way of a file system
+// without hard links.
+var hardLink = os.Link
+
+// placeNew makes the complete temporary file tmp the new file out, and fails with an
+// error of [fs.ErrExist] when out exists, also when it came to exist during the transfer:
+// a hard link, which never replaces a name, or where the file system has none, a copy
+// into a file created exclusively. tmp is removed either way.
+func placeNew(tmp, out string) (err error) {
+	defer func() { _ = os.Remove(tmp) }()
+	lerr := hardLink(tmp, out)
+	if lerr == nil || errors.Is(lerr, fs.ErrExist) {
+		return lerr
+	}
+	src, err := os.Open(filepath.Clean(tmp))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+	dst, err := os.OpenFile(filepath.Clean(out), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := dst.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			_ = os.Remove(out)
+		}
+	}()
+	_, err = io.Copy(dst, src)
+	return err
 }
 
 // writeErr is a writer that keeps the error of the writer it wraps: a local file that

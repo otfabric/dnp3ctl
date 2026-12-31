@@ -3,14 +3,18 @@
 package station
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/otfabric/go-dnp3/app"
 	"github.com/otfabric/go-dnp3/server"
+
+	"github.com/otfabric/dnp3ctl/internal/config"
 )
 
 const transferModel = "outstation: {}\npoints: [{type: binary-input, index: 0, value: true}]\n" +
@@ -20,7 +24,7 @@ const transferModel = "outstation: {}\npoints: [{type: binary-input, index: 0, v
 // open for writing or appending is refused with FILE_LOCKED until the first ends, so the
 // copies an append makes of a file stay within the octets the files hold.
 func TestOneTransferPerName(t *testing.T) {
-	fs, check := uploadServer(t, transferModel+"uploads: {accept: true, max_files: 2, max_bytes: 100}\n")
+	fs, check := uploadServer(t, transferModel+"uploads: {accept: true, max_files: 2, max_bytes: 200}\n")
 	ctx := context.Background()
 	a, st := fs.Open(ctx, server.FileRequest{Name: "/a", Mode: app.FileModeWrite})
 	if st != app.FileSuccess {
@@ -122,6 +126,63 @@ func TestAppendToModelFileCounts(t *testing.T) {
 	defer fs.mu.Unlock()
 	if fs.held != 25 || fs.sending != 0 {
 		t.Errorf("held %d, sending %d: want 25 and 0", fs.held, fs.sending)
+	}
+}
+
+// TestAppendToUploadCounts: an append to a file a master wrote holds a copy of that file
+// while it is written; the copy counts toward uploads.max_bytes from the open, as for a
+// file of the model, so that memory stays within max_bytes.
+func TestAppendToUploadCounts(t *testing.T) {
+	ctx := context.Background()
+	upload := func(fs *fileServer, n int) {
+		t.Helper()
+		f, st := fs.Open(ctx, server.FileRequest{Name: "/up.txt", Mode: app.FileModeWrite})
+		if st != app.FileSuccess {
+			t.Fatal(st)
+		}
+		if _, err := f.Write(bytes.Repeat([]byte("u"), n)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fs, check := uploadServer(t, transferModel+"uploads: {accept: true, max_bytes: 15}\n")
+	upload(fs, 10)
+	if f, st := fs.Open(ctx, server.FileRequest{Name: "/up.txt", Mode: app.FileModeAppend}); st != app.FilePermissionDenied {
+		t.Errorf("append to an upload of 10 octets with max_bytes 15: %v, want PERMISSION_DENIED", st)
+		if f != nil {
+			_ = f.Close(true)
+		}
+	}
+	check("append to an upload refused")
+
+	fs, check = uploadServer(t, transferModel+"uploads: {accept: true, max_bytes: 25}\n")
+	upload(fs, 10)
+	f, st := fs.Open(ctx, server.FileRequest{Name: "/up.txt", Mode: app.FileModeAppend})
+	if st != app.FileSuccess {
+		t.Fatal(st)
+	}
+	fs.mu.Lock()
+	sending := fs.sending
+	fs.mu.Unlock()
+	if sending != 10 {
+		t.Errorf("an open append to an upload of 10 octets counts %d octets", sending)
+	}
+	if _, err := f.Write([]byte("123456")); err == nil {
+		t.Error("an append past max_bytes was accepted")
+	}
+	if _, err := f.Write([]byte("12345")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(false); err != nil {
+		t.Fatal(err)
+	}
+	check("upload appended to")
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	if fs.held != 15 || fs.sending != 0 || fs.uploads != 1 {
+		t.Errorf("held %d, sending %d, uploads %d: want 15, 0 and 1", fs.held, fs.sending, fs.uploads)
 	}
 }
 
@@ -236,6 +297,8 @@ func TestUploadsDirOfItsOwn(t *testing.T) {
 		{"[{name: /rec.bin, path: data/rec.bin}]", "uploads", nil},
 		{"[{name: /rec.bin, path: data/rec.bin}]", "data/up", nil},
 		{"", "../" + filepath.Base(dir) + "-other", nil},
+		// Where the file system ignores case (macOS, Windows), DATA is data.
+		{"[{name: /rec.bin, path: data/rec.bin}]", "DATA", map[bool][]string{true: {"rec.bin"}}[runtime.GOOS == "darwin" || runtime.GOOS == "windows"]},
 	} {
 		yaml := "outstation: {}\npoints: [{type: binary-input, index: 0, value: on}]\nuploads: {accept: true, dir: '" + c.dir + "'}\n"
 		if c.files != "" {
@@ -292,5 +355,38 @@ func TestDeleteKeepsFilesNotWritten(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(fs.dir, "up.txt")); !os.IsNotExist(err) {
 		t.Errorf("the deleted upload is still on disk: %v", err)
+	}
+}
+
+// TestUploadsDirHoldsNoKeys: the certificates and keys of `server start` may not be in
+// uploads.dir either, where a master's file could replace them.
+func TestUploadsDirHoldsNoKeys(t *testing.T) {
+	dir := t.TempDir()
+	model := filepath.Join(dir, "conf", "model.yaml")
+	if err := os.MkdirAll(filepath.Dir(model), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	yaml := "outstation: {}\npoints: [{type: binary-input, index: 0, value: on}]\nuploads: {accept: true, dir: ../up}\n"
+	if err := os.WriteFile(model, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(dir, "up", "k.pem")
+	for _, c := range []struct {
+		flag string
+		set  func(*config.ServerConfig)
+	}{
+		{"--tls-cert", func(c *config.ServerConfig) { c.Cert = inside }},
+		{"--tls-key", func(c *config.ServerConfig) { c.Key = inside }},
+		{"--tls-client-ca", func(c *config.ServerConfig) { c.ClientCA = inside }},
+		{"--tls-ca", func(c *config.ServerConfig) { c.CACert = inside }},
+		{"--sa-key-file", func(c *config.ServerConfig) { c.SAKeyFile = inside }},
+		{"--sa-update-key-file", func(c *config.ServerConfig) { c.SAUpdateKeyFile = inside }},
+	} {
+		cfg := &config.ServerConfig{Config: []string{model}}
+		c.set(cfg)
+		_, err := check(cfg)
+		if err == nil || !strings.Contains(err.Error(), c.flag) || !strings.Contains(err.Error(), "uploads.dir") {
+			t.Errorf("%s in uploads.dir: %v", c.flag, err)
+		}
 	}
 }

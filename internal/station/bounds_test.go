@@ -205,17 +205,18 @@ func TestUploadLimits(t *testing.T) {
 	if got := content("/a"); got != "1234" {
 		t.Errorf("/a after an aborted write: %q", got)
 	}
-	// A delete makes room; an append counts as the octets it adds.
+	// A delete makes room; an append counts as the copy of the file it holds while it is
+	// written, and the octets it adds.
 	if st := fs.Delete(ctx, "/a", 0); st != app.FileSuccess {
 		t.Fatal(st)
 	}
 	check("delete /a")
 	more := open("/b", app.FileModeAppend)
-	write(more, "12345", false) // 2 + 4 + 5 = 11
-	write(more, "1234", true)   // 10
+	write(more, "123", false) // /b 2 + /c 4 + the copy 2 + 3 = 11
+	write(more, "12", true)   // 10
 	_ = more.Close(false)
 	check("append to /b")
-	if got := content("/b"); got != "121234" {
+	if got := content("/b"); got != "1212" {
 		t.Errorf("/b after the append: %q", got)
 	}
 	// The model's own file does not count, until a master writes it: then it is an upload.
@@ -223,7 +224,7 @@ func TestUploadLimits(t *testing.T) {
 		t.Errorf("/model.txt: %q", got)
 	}
 	over := open("/model.txt", app.FileModeWrite)
-	write(over, "z", false)
+	write(over, "zzz", false) // /b 4 + /c 4 + 3 = 11
 	_ = over.Close(true)
 	check("/model.txt")
 	if got := content("/model.txt"); got != "abcdefghij" {

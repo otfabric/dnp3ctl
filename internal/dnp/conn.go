@@ -348,14 +348,11 @@ func MasterDialer(source netip.Addr, prefixes []netip.Prefix) *net.Dialer {
 	}
 	if len(prefixes) > 0 {
 		d.Control = func(_, address string, _ syscall.RawConn) error {
-			ap, err := netip.ParseAddrPort(address)
-			if err != nil {
+			if _, err := netip.ParseAddrPort(address); err != nil {
 				return fmt.Errorf("the master at %s: %w", address, err)
 			}
-			for _, p := range prefixes {
-				if p.Contains(ap.Addr().Unmap()) {
-					return nil
-				}
+			if InPrefixes(address, prefixes) {
+				return nil
 			}
 			return fmt.Errorf("the master at %s is not among --master-ips", address)
 		}

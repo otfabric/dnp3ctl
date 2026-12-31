@@ -116,6 +116,11 @@ func TestAllowFunc(t *testing.T) {
 	if allow(serialAddr("COM1")) {
 		t.Error("an address without a port was allowed")
 	}
+	// A link-local peer carries the zone of its interface: the prefix decides, not the zone.
+	ll := allowFunc([]netip.Prefix{netip.MustParsePrefix("fe80::/10")})
+	if !ll(&net.TCPAddr{IP: net.ParseIP("fe80::1"), Zone: "eth0", Port: 1}) {
+		t.Error("a zoned link-local address is refused")
+	}
 }
 
 func TestParsePrefixes(t *testing.T) {
@@ -304,9 +309,14 @@ func TestMasterDialer(t *testing.T) {
 	for addr, ok := range map[string]bool{
 		"10.1.2.3:20000": true, "[::ffff:10.1.2.3]:20000": true, "[2001:db8::1]:20000": true,
 		"192.0.2.1:20000": false, "[2001:db9::1]:20000": false, "not an address": false,
+		"[fe80::1%eth0]:20000": false,
 	} {
 		if err := d.Control("tcp4", addr, nil); (err == nil) != ok {
 			t.Errorf("%s: %v, want allowed %v", addr, err, ok)
 		}
+	}
+	ll := MasterDialer(netip.Addr{}, []netip.Prefix{netip.MustParsePrefix("fe80::/10")})
+	if err := ll.Control("tcp6", "[fe80::1%eth0]:20000", nil); err != nil {
+		t.Errorf("a zoned link-local master: %v", err)
 	}
 }

@@ -152,6 +152,9 @@ func TestEveryClientCommandRejectsBadInput(t *testing.T) {
 					t.Errorf("%s without --yes: code %q, want confirmation_required", path, code)
 				}
 			}
+			// Input that is invalid is that before it is a question of --yes: exit 3.
+			bad := append(slices.Clone(args), "--tls-cert", "x.pem", "--format", "json")
+			expect("invalid input without --yes", run(t, bad...), 3, "invalid_input")
 		}
 
 		for _, flag := range required {

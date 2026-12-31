@@ -173,6 +173,11 @@ func warmUp() {
 
 // openFDs returns the number of open file descriptors of the process and whether it could
 // count them: on Linux and macOS, from /dev/fd. Other systems are not checked.
+//
+// It is a count, not a set: a test that closes one descriptor and leaves another open
+// passes, and descriptors the runtime opens or closes on its own (the poller, a file of
+// /dev/fd being read itself) move it. The check finds descriptors a test leaves behind in
+// number; it does not tell which one.
 func openFDs() (int, bool) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		return 0, false

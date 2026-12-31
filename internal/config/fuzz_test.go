@@ -52,7 +52,7 @@ func FuzzLoadFromEnv(f *testing.F) {
 	f.Add("DNP3CTL_OUTPUT_FORMAT", "json")
 	f.Fuzz(func(t *testing.T, name, value string) {
 		env := map[string]string{name: value}
-		getenv := func(k string) string { return env[k] }
+		getenv := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
 		var conn MonitorConfig
 		err := loadFromEnvWith(&conn, getenv)
 		var srv ServerConfig

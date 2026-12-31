@@ -17,7 +17,7 @@ What dnp3ctl does not do, and what it has not been shown to do. The protocol is 
 
 ## Resources
 
-- `client file get` writes the file to a temporary file on disk as it arrives and renames it to the output once the transfer completed, so its memory does not grow with the file. The size the outstation announces in its answer to OPEN_FILE bounds the transfer (go-dnp3 refuses octets beyond it), but a size of 0 or 0xFFFFFFFF, which mean no size, does not: such a file takes disk space as long as the outstation sends it, within `--timeout`. With `--output -` the temporary file is in the temporary directory of the system, and the content goes to stdout once the transfer completed.
+- `client file get` writes the file to a temporary file on disk as it arrives and renames it to the output once the transfer completed, so its memory does not grow with the file. The size the outstation announces in its answer to OPEN_FILE bounds the transfer (go-dnp3 refuses octets beyond it), but a size of 0 or 0xFFFFFFFF, which mean no size, does not: such a file takes disk space as long as the outstation sends it, within `--timeout`. With `--output -` the temporary file is in the temporary directory of the system (`TMPDIR`), which must be writable, and the content goes to stdout once the transfer completed. A SIGKILL, or a power loss, can leave a `.dnp3ctl-get-*.part` file behind; Ctrl-C, SIGTERM and SIGHUP remove it.
 - `discover` refuses to probe more hosts than its safety cap without `--force-large-scan`.
 
 ## Timing

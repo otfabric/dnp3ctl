@@ -15,7 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strconv"
@@ -69,11 +69,18 @@ func docker(args ...string) (string, string, error) {
 func requireDocker(t *testing.T) {
 	t.Helper()
 	if _, _, err := docker("version", "--format", "{{.Server.Version}}"); err != nil {
-		if os.Getenv("DNP3CTL_REQUIRE_INTEROP") == "1" {
-			t.Fatalf("DNP3CTL_REQUIRE_INTEROP=1 and Docker is not available: %v", err)
-		}
-		t.Skipf("Docker is not available (set DNP3CTL_REQUIRE_INTEROP=1 to fail instead): %v", err)
+		skipUnlessRequired(t, "Docker is not available: %v", err)
 	}
+}
+
+// skipUnlessRequired skips the test, or fails it with DNP3CTL_REQUIRE_INTEROP=1, where
+// every peer must run.
+func skipUnlessRequired(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv("DNP3CTL_REQUIRE_INTEROP") == "1" {
+		t.Fatalf("DNP3CTL_REQUIRE_INTEROP=1: "+format, args...)
+	}
+	t.Skipf(format+" (set DNP3CTL_REQUIRE_INTEROP=1 to fail instead)", args...)
 }
 
 // capabilities is the part of print-capabilities (dnp3-interop contract 1.6) the suite
@@ -121,7 +128,7 @@ func outstation(t *testing.T, a adapter) ([]string, *fixture) {
 		t.Fatalf("capabilities are not JSON: %v", err)
 	}
 	if !caps.Roles.Server {
-		t.Skipf("%s has no outstation", a.name)
+		skipUnlessRequired(t, "%s has no outstation", a.name)
 	}
 	file := "/fixtures/" + a.fixture + "/fixture.json"
 	out, stderr, err = docker("run", "--rm", "--entrypoint", "cat", a.image, file)
@@ -136,14 +143,10 @@ func outstation(t *testing.T, a adapter) ([]string, *fixture) {
 		t.Fatalf("fixture %s lacks the points the suite checks: %+v", file, fx)
 	}
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
+	// Docker picks the host port: no port is chosen here and lost to another process
+	// before the container takes it.
 	name := fmt.Sprintf("dnp3ctl-interop-%s-%d-%d", a.name, os.Getpid(), seq.Add(1))
-	if _, stderr, err := docker("run", "-d", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:20000", port), a.image, "server", "--fixture", file); err != nil {
+	if _, stderr, err := docker("run", "-d", "--name", name, "-p", "127.0.0.1::20000", a.image, "server", "--fixture", file); err != nil {
 		t.Fatalf("start %s: %v\n%s", a.name, err, stderr)
 	}
 	t.Cleanup(func() {
@@ -164,6 +167,15 @@ func outstation(t *testing.T, a adapter) ([]string, *fixture) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	mapped, stderr, err := docker("port", name, "20000/tcp")
+	if err != nil {
+		t.Fatalf("the port of %s: %v\n%s", a.name, err, stderr)
+	}
+	ap, err := netip.ParseAddrPort(strings.TrimSpace(strings.SplitN(mapped, "\n", 2)[0]))
+	if err != nil {
+		t.Fatalf("the port of %s: %q: %v", a.name, mapped, err)
+	}
+	port := int(ap.Port())
 	return []string{"--ip", "127.0.0.1", "--port", strconv.Itoa(port),
 		"--outstation", strconv.Itoa(int(fx.Outstation.Address)), "--master", strconv.Itoa(int(fx.Outstation.MasterAddress)),
 		"--timeout", "10000"}, fx
@@ -250,11 +262,13 @@ func TestCommandsAgainstReferenceOutstations(t *testing.T) {
 			}
 
 			// A control of the first binary output that needs no select, direct, then the
-			// output read back.
+			// output read back. A fixture without one checks no control: that fails.
+			operated := false
 			for _, p := range fx.BinaryOutputs {
 				if p.Selected {
 					continue
 				}
+				operated = true
 				idx := strconv.Itoa(int(p.Index))
 				r := dnp3ctl(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", idx, "--op", "latch-on", "--mode", "direct"}, target...)...)
 				if r.code != 0 || !strings.Contains(r.stdout, "SUCCESS") {
@@ -266,6 +280,9 @@ func TestCommandsAgainstReferenceOutstations(t *testing.T) {
 					t.Errorf("binary output %s after latch-on: %v", idx, out["binary-output/"+idx])
 				}
 				break
+			}
+			if !operated {
+				t.Errorf("fixture %s has no binary output without select: the control is not checked", a.fixture)
 			}
 
 			if r := dnp3ctl(t, append([]string{"client", "time-sync", "--yes"}, target...)...); r.code != 0 {

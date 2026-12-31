@@ -190,18 +190,16 @@ func (s *fileServer) Open(_ context.Context, req server.FileRequest) (server.Fil
 		// to keeps its own.
 		w := &writeFile{fs: s, name: name, perm: req.Permissions, created: req.Created, adds: adds}
 		if prev != nil && req.Mode == app.FileModeAppend {
-			// The file the append makes holds the octets of prev. Those of an upload count
-			// already (and this is the one transfer of the name); those of a file of the
-			// model count from the open, as octets sent.
-			if !prev.uploaded {
-				n := int64(len(prev.data))
-				if s.held+s.sending+n > s.maxBytes {
-					s.event(types.ServerEvent{Event: "file", Detail: fmt.Sprintf("append to %s refused: the files masters wrote would hold more than %d octets, the most uploads.max_bytes allows", name, s.maxBytes)})
-					return nil, app.FilePermissionDenied
-				}
-				s.sending += n
-				w.sent += n
+			// The transfer holds a copy of prev's octets: they count from the open, as octets
+			// sent, for an upload too (whose own octets count already, until the append
+			// completes and replaces it).
+			n := int64(len(prev.data))
+			if s.held+s.sending+n > s.maxBytes {
+				s.event(types.ServerEvent{Event: "file", Detail: fmt.Sprintf("append to %s refused: the files masters wrote would hold more than %d octets, the most uploads.max_bytes allows", name, s.maxBytes)})
+				return nil, app.FilePermissionDenied
 			}
+			s.sending += n
+			w.sent += n
 			w.buf.Write(prev.data)
 			w.created = prev.created
 		}

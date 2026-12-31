@@ -125,14 +125,19 @@ func yesFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("yes", false, "Confirm the change to the outstation: without it the command exits 2 and sends nothing")
 }
 
-// confirmed is validate of a command with yesFlag, preceded by the check that --yes was
-// given: without it nothing is validated nor sent, and the command exits 2.
+// confirmed is validate of a command with yesFlag, followed by the check that --yes was
+// given: invalid input exits 3 as for any command; valid input without --yes exits 2, and
+// nothing is sent either way.
 func confirmed(cmd *cobra.Command, validate func() error) func() error {
 	return func() error {
+		// Invalid input is reported as such first (exit 3); a valid command then needs --yes.
+		if err := validate(); err != nil {
+			return err
+		}
 		if yes, err := cmd.Flags().GetBool("yes"); err != nil || !yes {
 			return errs.New(errs.KindUsage, errs.CodeConfirmationRequired, cmd.CommandPath()+" changes the outstation: pass --yes to confirm", err)
 		}
-		return validate()
+		return nil
 	}
 }
 

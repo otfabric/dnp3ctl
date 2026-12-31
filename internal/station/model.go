@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -385,11 +386,9 @@ func (m *Model) resolve(p string) string {
 // below it: the model file and the files of the model given by path. A file a master
 // writes there would replace one of them.
 func (m *Model) uploadsOverwrite() []string {
-	dir := realPath(m.resolve(m.Uploads.Dir))
 	var out []string
 	inside := func(p string) {
-		rel, err := filepath.Rel(dir, realPath(p))
-		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if m.InUploads(p) {
 			out = append(out, p)
 		}
 	}
@@ -402,6 +401,25 @@ func (m *Model) uploadsOverwrite() []string {
 		}
 	}
 	return out
+}
+
+// foldsCase is true where file systems ignore the case of names by default (macOS,
+// Windows): there uploads.dir is compared without case, which may refuse a directory a
+// case-sensitive volume would allow, never the other way round.
+var foldsCase = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+
+// InUploads reports whether the file p is in uploads.dir, or the directory itself, so that
+// a master's file could replace it. A model without uploads.dir has no such file.
+func (m *Model) InUploads(p string) bool {
+	if m.Uploads.Dir == "" {
+		return false
+	}
+	dir, file := realPath(m.resolve(m.Uploads.Dir)), realPath(p)
+	if foldsCase {
+		dir, file = strings.ToLower(dir), strings.ToLower(file)
+	}
+	rel, err := filepath.Rel(dir, file)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // realPath returns p as an absolute path with the symbolic links of the part of it that

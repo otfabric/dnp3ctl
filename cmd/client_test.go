@@ -460,8 +460,9 @@ func TestFiles(t *testing.T) {
 		if data, err := os.ReadFile(filepath.Clean(keep)); err != nil || string(data) != "keep" {
 			t.Errorf("the existing file after refused and failed transfers: %q, %v", data, err)
 		}
-		// --output names a directory: the file cannot be created there (exit code 10).
-		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", dir, "--force").want(t, 10)
+		// --output names a directory: --force does not replace one; refused before anything
+		// is sent (exit code 3).
+		cli(t, st, "file", "get", "--path", "/readme.txt", "--output", dir, "--force").want(t, 3).errHas(t, "not a regular file")
 	})
 	t.Run("put and rm", func(t *testing.T) {
 		in := filepath.Join(dir, "settings.xml")
