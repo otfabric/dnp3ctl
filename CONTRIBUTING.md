@@ -83,7 +83,8 @@ Examples:
 - Assert behaviour (output, exit code, the outstation's database), not just that the code ran
 - Tests must not write files into the repository: use `t.TempDir()`
 - Do not assume timing an outstation does not promise: wait for an event with a deadline instead of sleeping
-- Keep tests fast and race-clean; CI runs them with `-race`
+- Keep tests fast and race-clean; CI runs them with `-race`, on one processor (`make test-cpu1`), as linux/386 (`make test-386`) and on arm64, macOS and Windows
+- A test that starts an outstation with `stationtest.Start` is checked for goroutines and file descriptors it leaves behind (`internal/leakcheck`); see [TESTING.md](TESTING.md)
 - Whole-module statement coverage must stay at or above 85% (`make coverage`)
 - If your change affects what goes on the wire, verify against a real outstation or another stack when possible (the containers of [dnp3-interop](https://github.com/otfabric/dnp3-interop) are an easy start), and say in the pull request what you tested against
 
@@ -133,6 +134,9 @@ internal/types/        Output data models
 internal/runner/       Command wiring, formatted and streaming runs, fatal rendering
 internal/errs/         Typed errors, stable codes, exit-code mapping
 internal/cli/          Shared Cobra helpers
+internal/leakcheck/    Goroutine and file descriptor leak checks for the tests
+e2e/                   The binary as a process (build tag e2e, make e2e)
+interop/               The commands against other implementations' outstations (build tag interop, make interop)
 docs/                  Exit codes, JSON output contract, outstation model reference
 ```
 
@@ -144,7 +148,7 @@ By contributing to `dnp3ctl`, you agree that your contributions will be licensed
 
 | Event | Workflow | What runs |
 |---|---|---|
-| Pull request | `pr.yml` | `docs.yml` (docsync, otfabric-policy) always; `ci.yml` unless every changed file is documentation; then `OT Fabric Required Checks` |
+| Pull request | `pr.yml` | `docs.yml` (docsync, otfabric-policy) always; `ci.yml` unless every changed file is documentation (go-ci on linux/amd64; the tests on arm64, macOS, Windows, linux/386 and one processor with the e2e suite; `make interop` on amd64 and arm64); then `OT Fabric Required Checks` |
 | Push to a branch | none | nothing; dispatch `ci.yml` to test a branch without a pull request |
 | Push to `main` | `docs.yml` | the light checks; the merged commit was tested as the pull request's merge commit |
 | Schedule | `codeql.yml`, `nightly.yml` | the scheduled runs, on `main`: CodeQL weekly, and every night `make e2e`, the end-to-end suite of the binary; dispatch `nightly.yml` to run it on a branch |
