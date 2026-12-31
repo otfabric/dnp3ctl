@@ -52,3 +52,52 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make cross
+
+  # go-ci runs the tests on linux/amd64. The release also ships linux/arm64, linux/arm/v7,
+  # darwin/amd64, darwin/arm64, windows/amd64 and windows/arm64 (go-binary-release.yml):
+  # the tests run on arm64, macOS and Windows here.
+  platforms:
+    name: Tests (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux/arm64, runner: ubuntu-24.04-arm, race: "-race" }
+          - { name: macOS, runner: macos-latest, race: "-race" }
+          - { name: Windows, runner: windows-latest, race: "" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -timeout 15m ${{ matrix.race }} ./...
+        env:
+          GOWORK: "off"
+
+  # int has 32 bits on linux/arm/v7, a release target. The tests run as linux/386, which an
+  # amd64 runner executes: compiled and run, not only typechecked (cross).
+  bits32:
+    name: Tests on 32 bits (linux/386)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make test-386
+
+  # A test that needs a fast machine fails here, and not at random in another job: the
+  # tests and the e2e suite of the binary on one processor.
+  slow:
+    name: Tests on one processor (and e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make test-cpu1
