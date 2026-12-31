@@ -1,5 +1,18 @@
 # dnp3ctl Releases
 
+## v0.18.4
+
+**Date:** 2026-12-31
+**Previous release:** v0.18.3
+
+No command or flag is added or changed.
+
+### Changed
+
+- Built on go-dnp3 v1.27.0 (was v1.26.1) (go-dnp3 RELEASE.md, v1.27.0). `dnp3ctl monitor` with automatic event polling no longer floods an outstation whose class bit (IIN1.1..1.3) stays set while its event polls bring nothing: it polls again once per response timeout instead of back to back. Its periodic poll of classes 1, 2 and 3 is unchanged.
+
+---
+
 ## v0.18.3
 
 **Date:** 2026-12-15
