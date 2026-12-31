@@ -78,10 +78,10 @@ func TestPeerTextIsEscaped(t *testing.T) {
 // request with an empty response.
 func textOutstation(c net.Conn) {
 	fakeOutstation(c, func(req *app.Fragment) (app.FunctionCode, []app.Header) {
-		switch req.Function {
-		case app.FuncAuthRequest:
+		if req.Function == app.FuncAuthRequest {
 			return app.FuncAuthResponse, []app.Header{app.FreeFormat(app.G120V7, app.AuthError{User: 1, Code: app.AuthErrorCode(1), Text: []byte(peerText)})}
-		case app.FuncOpenFile:
+		}
+		if req.Function == app.FuncOpenFile {
 			return app.FuncResponse, []app.Header{app.FreeFormat(app.G70V4, app.FileCommandStatus{Status: app.FileNotFound, Text: peerText})}
 		}
 		return app.FuncResponse, nil
@@ -100,12 +100,14 @@ func fakeOutstation(c net.Conn, respond func(req *app.Fragment) (app.FunctionCod
 		if err != nil {
 			return
 		}
-		switch f.Function {
-		case link.PrimaryRequestLinkStatus:
-			b, _ := (&link.Frame{Function: link.SecondaryLinkStatus, Dest: f.Src, Src: f.Dest}).Encode()
-			_, _ = c.Write(b)
-		case link.PrimaryResetLinkStates, link.PrimaryTestLinkStates, link.PrimaryConfirmedUserData:
-			b, _ := (&link.Frame{Function: link.SecondaryAck, Dest: f.Src, Src: f.Dest}).Encode()
+		// The link answers: LINK_STATUS to a request of it, ACK to what wants one.
+		answer := link.SecondaryAck
+		if f.Function == link.PrimaryRequestLinkStatus {
+			answer = link.SecondaryLinkStatus
+		}
+		if f.Function == link.PrimaryRequestLinkStatus || f.Function == link.PrimaryResetLinkStates ||
+			f.Function == link.PrimaryTestLinkStates || f.Function == link.PrimaryConfirmedUserData {
+			b, _ := (&link.Frame{Function: answer, Dest: f.Src, Src: f.Dest}).Encode()
 			_, _ = c.Write(b)
 		}
 		if !f.Function.HasData() {

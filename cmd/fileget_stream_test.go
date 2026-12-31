@@ -80,10 +80,10 @@ func TestFileGetStreams(t *testing.T) {
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !grew; time.Sleep(20 * time.Millisecond) {
 			entries, _ := os.ReadDir(dir)
 			for _, e := range entries {
-				if strings.HasSuffix(e.Name(), ".part") {
-					if fi, err := e.Info(); err == nil && fi.Size() >= 256<<10 {
-						grew = true
-					}
+				// The size of the open file itself: Windows updates that of its directory
+				// entry only now and then while it is written.
+				if strings.HasSuffix(e.Name(), ".part") && openSize(filepath.Join(dir, e.Name())) >= 256<<10 {
+					grew = true
 				}
 			}
 		}
@@ -105,4 +105,18 @@ func TestFileGetStreams(t *testing.T) {
 			t.Errorf("%s: the existing file is %q, %v", c.output, b, err)
 		}
 	}
+}
+
+// openSize is the size of the file at name as its open handle tells, or -1.
+func openSize(name string) int64 {
+	f, err := os.Open(name)
+	if err != nil {
+		return -1
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return -1
+	}
+	return fi.Size()
 }
