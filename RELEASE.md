@@ -11,6 +11,13 @@ Hardening: tests, platforms, documents, and the findings of a security review. O
 
 ### Changed
 
+- **Built on go-dnp3 v1.28.0** (was v1.27.0) (go-dnp3 RELEASE.md, v1.28.0; the library's exported API is unchanged). What dnp3ctl users notice:
+  - `--sa-challenge-macs`: the MAC of the outstation's key status, and of its confirmation of a session key change, is accepted only with an algorithm of the list or that of `--sa-mac` (IEEE 1815-2012 clause 7.6.1.1.1). Before, every default algorithm was accepted, HMAC-SHA-1 included, whatever the list. A list that leaves out the algorithm the outstation uses now fails the session key change (exit code 6, `authentication_failed`); add that algorithm to the list or name it with `--sa-mac`.
+  - An IIN2 error bit (2.0, 2.1, 2.2, 2.4) in any fragment of a multi-fragment response now counts as in the last fragment did before: a refusal (exit code 6), or for a poll or read that returned values a partial success (exit code 7). With select-before-operate, a SELECT whose earlier fragment sets one no longer leads to the OPERATE (clause 4.4.4.3 Rule 8).
+  - A repeated last fragment or a secure authentication challenge restarts the response timeout at most 3 times between two new fragments, so an outstation that repeats them no longer keeps a command waiting without end; such a command now ends with exit code 5.
+  - `server start`: freezes and ASSIGN_CLASS are charged against the request budget of the outstation, and a request beyond it (headers naming every point many times over) is answered with IIN2.2 before anything is frozen or assigned (IEEE 1815-2012 4.5.11). A READ of file blocks no longer holds the outstation's points locked while it reads. `--dial` connects to its master unless a master has been heard on a connection of the outstation (clause 13.2.3.1.3). With secure authentication, the outstation follows Table 7-8 more closely for aggressive mode requests and for authentication failures in Wait for Reply.
+  - Stopping is unchanged for the user: a second stop while one is in progress now waits for the first, so the connections are closed when the process exits.
+
 - **Commands that change an outstation need `--yes`** (breaking), as the OT Fabric CLI standard requires of state-changing commands. Without it they exit 2 (kind `usage`, new code `confirmation_required`) and send nothing. Invalid input is reported first: it exits 3 with or without `--yes`. **Add `--yes` to scripts that call these commands.** The flag has no environment variable. Every other client command only reads and needs none.
 
   | Command | Needs `--yes` |
@@ -51,7 +58,7 @@ Hardening: tests, platforms, documents, and the findings of a security review. O
 ### Documentation
 
 - New TESTING.md (what each kind of test shows, the platforms, the interoperability suite), LIMITATIONS.md (scope, verification, resources, platforms) and ARCHITECTURE.md (packages, the flow of a command, goroutines). LIMITATIONS.md records that a file of an outstation that announces no size is bounded by `--timeout` only (on disk, no longer in memory).
-- The README's answer on tested stacks names the dnp3-interop release of go-dnp3 v1.27.0 (v0.13.2; it named v0.12.1 of go-dnp3 v1.16.0).
+- The README's answer on tested stacks names the dnp3-interop release of go-dnp3 v1.28.0 (v0.13.4; it named v0.12.1 of go-dnp3 v1.16.0).
 - otfabric/engineering policy 1.12 (was 1.11).
 
 ---

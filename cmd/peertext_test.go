@@ -65,7 +65,7 @@ func TestPeerTextIsEscaped(t *testing.T) {
 		if strings.ContainsAny(r.stderr, "\x1b\x07") {
 			t.Errorf("%s: stderr holds raw control characters: %q", c.name, r.stderr)
 		}
-		for _, line := range strings.Split(r.stderr, "\n") {
+		for line := range strings.SplitSeq(r.stderr, "\n") {
 			if strings.HasPrefix(line, "FORGED-LINE") {
 				t.Errorf("%s: the outstation's text starts a line of stderr: %q", c.name, r.stderr)
 			}
