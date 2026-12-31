@@ -119,12 +119,20 @@ func TestAllowFunc(t *testing.T) {
 }
 
 func TestParsePrefixes(t *testing.T) {
-	ps, err := ParsePrefixes([]string{" 10.1.2.3/8 ", "", "::1", "fe80::1%eth0"}, "--x")
+	ps, err := ParsePrefixes([]string{" 10.1.2.3/8 ", "::1", "fe80::1%eth0"}, "--x")
 	if err != nil || len(ps) != 3 || ps[0].String() != "10.0.0.0/8" || ps[1].String() != "::1/128" || !ps[2].IsValid() {
 		t.Errorf("prefixes %v, %v", ps, err)
 	}
 	if _, err := ParsePrefixes([]string{"host"}, "--x"); err == nil || !strings.Contains(err.Error(), "--x") {
 		t.Errorf("a host name: %v", err)
+	}
+	if ps, err := ParsePrefixes(nil, "--x"); err != nil || ps != nil {
+		t.Errorf("not given: %v, %v", ps, err)
+	}
+	for _, list := range [][]string{{}, {""}, {" "}, {"10.0.0.1", ""}, {"", "::1"}} {
+		if _, err := ParsePrefixes(list, "--x"); err == nil || !strings.Contains(err.Error(), "--x") {
+			t.Errorf("%q: %v", list, err)
+		}
 	}
 }
 

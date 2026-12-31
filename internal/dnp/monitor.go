@@ -144,13 +144,17 @@ func allowFunc(allow []netip.Prefix) func(net.Addr) bool {
 
 // ParsePrefixes parses a list of IP addresses and CIDR prefixes, as --allow, --master-ips
 // and --dual-endpoint-allow take them; an address is a prefix of its full length. flag
-// names the list in errors.
+// names the list in errors. A nil list is a flag not given; a list that was given but is
+// empty, or has an empty entry, is refused: it must never mean "any address".
 func ParsePrefixes(list []string, flag string) ([]netip.Prefix, error) {
+	if list != nil && len(list) == 0 {
+		return nil, fmt.Errorf("invalid %s: empty; give at least one address or CIDR prefix, or leave out %s", flag, flag)
+	}
 	var out []netip.Prefix
 	for _, s := range list {
 		s = strings.TrimSpace(s)
 		if s == "" {
-			continue
+			return nil, fmt.Errorf("invalid %s: an empty entry; give addresses or CIDR prefixes, separated by commas", flag)
 		}
 		if p, err := netip.ParsePrefix(s); err == nil {
 			out = append(out, p.Masked())

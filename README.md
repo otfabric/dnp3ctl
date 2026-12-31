@@ -472,7 +472,7 @@ The monitor is a long-running master, and runs the procedures of one (go-dnp3 v1
 | `--auto-event-poll` | Poll the event classes the outstation reports events for (IIN1.1-1.3) |
 | `--queue-limit` | Requests that may wait for their turn: polls and the automatic tasks (default 64) |
 | `--no-unsolicited-confirm` | Leave unsolicited responses unconfirmed, a diagnostic: the outstation repeats them, and may answer no request until its first one is confirmed |
-| `--dual-endpoint`, `--dual-endpoint-allow` | With a `tcp://` outstation: also take the connections it establishes, on this address (`host:port` or `:port`), while connecting to it as well (the TCP dual end point of clause 13.2.3.1.3; one connection at a time, the master's own has priority). `--dual-endpoint-allow` takes them only from these addresses or CIDR prefixes. Not with `--listen`, `udp://` or `serial://` |
+| `--dual-endpoint`, `--dual-endpoint-allow` | With a `tcp://` outstation: also take the connections it establishes, on this address (`host:port` or `:port`), while connecting to it as well (the TCP dual end point of clause 13.2.3.1.3; one connection at a time, the master's own has priority). `--dual-endpoint-allow` takes them only from these addresses or CIDR prefixes (an empty entry or list is refused, exit code 3). Not with `--listen`, `udp://` or `serial://` |
 
 With secure authentication the monitor prints the master's own security statistics (IEEE 1815-2012 Table 7-6) that are not zero to stderr when it ends after having connected: `monitor: security statistics of the master: total messages sent 15, …, session key changes 1`.
 
@@ -738,7 +738,7 @@ The events are written by a goroutine of their own, so that a stdout that does n
 | `--tls-cert`, `--tls-key` | Serve TLS with this certificate |
 | `--tls-client-ca` | Require a client certificate of this CA (mutual TLS) |
 | `--tls-ca` | With a `tls://` `--dial`: verify the master's certificate against this CA (the system roots by default); `--tls-cert` and `--tls-key` are then the certificate presented to the master, and optional |
-| `--allow` | Only accept clients from these addresses or CIDR prefixes (TCP and TLS) |
+| `--allow` | Only accept clients from these addresses or CIDR prefixes (TCP and TLS). A list given with an empty entry, or empty (`--allow ""`, `--allow ,`), is refused with exit code 3: it never means any address |
 | `--max-sessions` | Maximum number of simultaneous connections (default 16) |
 | `--max-sessions-per-source` | Maximum simultaneous connections from one source, an IPv4 address or an IPv6 /64, below `--max-sessions` (default an eighth of it, at least 1: 2 of 16) |
 | `--max-masters-per-source` | Without `masters` in the configuration: maximum master link addresses whose frames from one source make an association, below 16 (default 2); with `masters` it has no effect |
@@ -747,7 +747,7 @@ The events are written by a goroutine of their own, so that a stdout that does n
 | `--sa-no-aggressive` | With secure authentication: refuse aggressive mode requests (error 4) |
 | `--sa-expected-key-change-interval`, `--sa-expected-key-change-count` | With secure authentication: session keys expire after this many seconds (default 1800) or authentication messages (default 2000) without a session key change (clause 7.6.1.4.5); not a pre-shared session key |
 | `--sa-max-key-status-requests` | With secure authentication: key status requests within the expected key change interval past which the outstation logs an error, 2-255 (default 5, clause 7.6.1.4.6); it answers them all the same |
-| `--master-ips` | Answer only masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP (IEEE 1815-2012 clauses 13.2.3.2.2 d, 13.2.3.1.4 a): a TCP connection from another address is closed, a datagram ignored, and with `--dial` the outstation does not connect to a master at another address (checked on the address the name resolves to). Unlike `--allow`, it applies to UDP and to `--dial` as well, and the refusal is not in the event log |
+| `--master-ips` | Answer only masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP (IEEE 1815-2012 clauses 13.2.3.2.2 d, 13.2.3.1.4 a): a TCP connection from another address is closed, a datagram ignored, and with `--dial` the outstation does not connect to a master at another address (checked on the address the name resolves to). Unlike `--allow`, it applies to UDP and to `--dial` as well, and the refusal is not in the event log. As with `--allow`, an empty entry or an empty list is refused with exit code 3 |
 | `--udp-fixed` | With `--udp-peer`: send every response to that address and port, and take datagrams from its IP address only: the fixed master port of Table 13-1, case 1 |
 | `--max-controls` | Controls one request may carry (default 16); the others are answered TOO_MANY_OBJS |
 | `--max-tx-fragment`, `--max-rx-fragment` | The largest response fragment the outstation sends and the largest request it reassembles, at least 249 (default 2048) |
