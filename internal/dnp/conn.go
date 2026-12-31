@@ -212,6 +212,7 @@ func ClientTLS(cfg config.TLSConfig) (*tls.Config, error) {
 		return nil, fmt.Errorf("--tls-cert and --tls-key must be given together")
 	}
 	if cfg.Cert != "" {
+		checkSecretFile(cfg.Key, "TLS private key")
 		pair, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
 		if err != nil {
 			return nil, fmt.Errorf("loading the certificate and key: %w", err)
@@ -225,6 +226,7 @@ func ClientTLS(cfg config.TLSConfig) (*tls.Config, error) {
 // cert and key: the outstation of `server start`, or the master of --listen. With clientCA,
 // the peer must present a certificate of one of its CAs.
 func ServerTLS(cert, key, clientCA string) (*tls.Config, error) {
+	checkSecretFile(key, "TLS private key")
 	pair, err := tls.LoadX509KeyPair(cert, key)
 	if err != nil {
 		return nil, fmt.Errorf("loading the certificate and key: %w", err)
