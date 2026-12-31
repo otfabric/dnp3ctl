@@ -16,7 +16,7 @@ import (
 )
 
 // validArgs are arguments that make each client command a valid request, the required
-// flags included. A command missing here fails TestEveryClientCommandRejectsBadInput:
+// flags included, and --yes for those that change the outstation. A command missing here fails TestEveryClientCommandRejectsBadInput:
 // every command is in the table.
 func validArgs(t *testing.T) map[string][]string {
 	in := filepath.Join(t.TempDir(), "in.txt")
@@ -24,27 +24,27 @@ func validArgs(t *testing.T) map[string][]string {
 		t.Fatal(err)
 	}
 	return map[string][]string{
-		"client assign-class":        {"--class", "2", "--object", "g30"},
+		"client assign-class":        {"--class", "2", "--object", "g30", "--yes"},
 		"client attributes":          nil,
-		"client clear-restart":       nil,
+		"client clear-restart":       {"--yes"},
 		"client file get":            {"--path", "/readme.txt", "--output", "-"},
 		"client file info":           {"--path", "/readme.txt"},
 		"client file ls":             nil,
-		"client file put":            {"--input", in, "--path", "/x"},
-		"client file rm":             {"--path", "/x"},
-		"client freeze":              nil,
-		"client manage":              {"--function", "save-configuration"},
+		"client file put":            {"--input", in, "--path", "/x", "--yes"},
+		"client file rm":             {"--path", "/x", "--yes"},
+		"client freeze":              {"--yes"},
+		"client manage":              {"--function", "save-configuration", "--yes"},
 		"client monitor":             {"--duration", "1"},
-		"client operate":             {"--type", "crob", "--index", "0", "--op", "latch-on"},
+		"client operate":             {"--type", "crob", "--index", "0", "--op", "latch-on", "--yes"},
 		"client ping":                {"--count", "1"},
 		"client poll":                nil,
 		"client read":                {"--object", "g30"},
-		"client restart":             {"--type", "warm"},
-		"client time-sync":           nil,
-		"client unsolicited disable": nil,
-		"client unsolicited enable":  nil,
-		"client write-attribute":     {"--variation", "location", "--value", "x"},
-		"client write-deadband":      {"--index", "0", "--value", "0.5"},
+		"client restart":             {"--type", "warm", "--yes"},
+		"client time-sync":           {"--yes"},
+		"client unsolicited disable": {"--yes"},
+		"client unsolicited enable":  {"--yes"},
+		"client write-attribute":     {"--variation", "location", "--value", "x", "--yes"},
+		"client write-deadband":      {"--index", "0", "--value", "0.5", "--yes"},
 	}
 }
 
@@ -140,6 +140,22 @@ func TestEveryClientCommandRejectsBadInput(t *testing.T) {
 		r = invoke("--format", "json")
 		t.Setenv("DNP3CTL_TIMEOUT", "")
 		expect("a timeout in the environment that is no number", r, 3, "invalid_input")
+
+		// A command that changes the outstation needs --yes: without it, a usage error.
+		if i := slices.Index(base, "--yes"); i >= 0 {
+			args := append(slices.Clone(words), target(st)...)
+			args = append(append(args, base[:i]...), base[i+1:]...)
+			r := run(t, append(args, "--format", "json")...)
+			expect("without --yes", r, 2, "usage")
+			if r.code == 2 {
+				if _, code := r.errorCode(t); code != "confirmation_required" {
+					t.Errorf("%s without --yes: code %q, want confirmation_required", path, code)
+				}
+			}
+			// Input that is invalid is that before it is a question of --yes: exit 3.
+			bad := append(slices.Clone(args), "--tls-cert", "x.pem", "--format", "json")
+			expect("invalid input without --yes", run(t, bad...), 3, "invalid_input")
+		}
 
 		for _, flag := range required {
 			args := append(slices.Clone(words), target(st)...)

@@ -116,15 +116,28 @@ func TestAllowFunc(t *testing.T) {
 	if allow(serialAddr("COM1")) {
 		t.Error("an address without a port was allowed")
 	}
+	// A link-local peer carries the zone of its interface: the prefix decides, not the zone.
+	ll := allowFunc([]netip.Prefix{netip.MustParsePrefix("fe80::/10")})
+	if !ll(&net.TCPAddr{IP: net.ParseIP("fe80::1"), Zone: "eth0", Port: 1}) {
+		t.Error("a zoned link-local address is refused")
+	}
 }
 
 func TestParsePrefixes(t *testing.T) {
-	ps, err := ParsePrefixes([]string{" 10.1.2.3/8 ", "", "::1", "fe80::1%eth0"}, "--x")
+	ps, err := ParsePrefixes([]string{" 10.1.2.3/8 ", "::1", "fe80::1%eth0"}, "--x")
 	if err != nil || len(ps) != 3 || ps[0].String() != "10.0.0.0/8" || ps[1].String() != "::1/128" || !ps[2].IsValid() {
 		t.Errorf("prefixes %v, %v", ps, err)
 	}
 	if _, err := ParsePrefixes([]string{"host"}, "--x"); err == nil || !strings.Contains(err.Error(), "--x") {
 		t.Errorf("a host name: %v", err)
+	}
+	if ps, err := ParsePrefixes(nil, "--x"); err != nil || ps != nil {
+		t.Errorf("not given: %v, %v", ps, err)
+	}
+	for _, list := range [][]string{{}, {""}, {" "}, {"10.0.0.1", ""}, {"", "::1"}} {
+		if _, err := ParsePrefixes(list, "--x"); err == nil || !strings.Contains(err.Error(), "--x") {
+			t.Errorf("%q: %v", list, err)
+		}
 	}
 }
 
@@ -282,5 +295,28 @@ func TestParseSourceAddress(t *testing.T) {
 	}
 	if d := SourceDialer(netip.MustParseAddr("127.0.0.1")); d.Timeout != dialTimeout || d.LocalAddr.String() != "127.0.0.1:0" {
 		t.Errorf("dialer %+v", d)
+	}
+}
+
+func TestMasterDialer(t *testing.T) {
+	if d := MasterDialer(netip.Addr{}, nil); d.Timeout != dialTimeout || d.LocalAddr != nil || d.Control != nil {
+		t.Errorf("dialer without source and prefixes %+v", d)
+	}
+	if d := MasterDialer(netip.MustParseAddr("127.0.0.1"), nil); d.LocalAddr.String() != "127.0.0.1:0" {
+		t.Errorf("dialer from a source %+v", d)
+	}
+	d := MasterDialer(netip.Addr{}, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("2001:db8::/32")})
+	for addr, ok := range map[string]bool{
+		"10.1.2.3:20000": true, "[::ffff:10.1.2.3]:20000": true, "[2001:db8::1]:20000": true,
+		"192.0.2.1:20000": false, "[2001:db9::1]:20000": false, "not an address": false,
+		"[fe80::1%eth0]:20000": false,
+	} {
+		if err := d.Control("tcp4", addr, nil); (err == nil) != ok {
+			t.Errorf("%s: %v, want allowed %v", addr, err, ok)
+		}
+	}
+	ll := MasterDialer(netip.Addr{}, []netip.Prefix{netip.MustParsePrefix("fe80::/10")})
+	if err := ll.Control("tcp6", "[fe80::1%eth0]:20000", nil); err != nil {
+		t.Errorf("a zoned link-local master: %v", err)
 	}
 }

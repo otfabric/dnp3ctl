@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	dnp3 "github.com/otfabric/go-dnp3"
@@ -32,6 +33,7 @@ import (
 
 	"github.com/otfabric/dnp3ctl/internal/config"
 	"github.com/otfabric/dnp3ctl/internal/errs"
+	"github.com/otfabric/dnp3ctl/internal/types"
 )
 
 // DefaultTimeout bounds connecting and each request when --timeout is 0.
@@ -211,6 +213,7 @@ func ClientTLS(cfg config.TLSConfig) (*tls.Config, error) {
 		return nil, fmt.Errorf("--tls-cert and --tls-key must be given together")
 	}
 	if cfg.Cert != "" {
+		checkSecretFile(cfg.Key, "TLS private key")
 		pair, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
 		if err != nil {
 			return nil, fmt.Errorf("loading the certificate and key: %w", err)
@@ -224,6 +227,7 @@ func ClientTLS(cfg config.TLSConfig) (*tls.Config, error) {
 // cert and key: the outstation of `server start`, or the master of --listen. With clientCA,
 // the peer must present a certificate of one of its CAs.
 func ServerTLS(cert, key, clientCA string) (*tls.Config, error) {
+	checkSecretFile(key, "TLS private key")
 	pair, err := tls.LoadX509KeyPair(cert, key)
 	if err != nil {
 		return nil, fmt.Errorf("loading the certificate and key: %w", err)
@@ -240,11 +244,15 @@ func ServerTLS(cert, key, clientCA string) (*tls.Config, error) {
 }
 
 // ListenTLS builds the TLS configuration of --listen: the master is the TLS server of the
-// connection the outstation makes, and --tls-ca verifies the outstation's certificate.
+// connection the outstation makes, and --tls-ca verifies the outstation's certificate. It
+// is required: a TLS server has no system roots to verify a client with, and without it
+// any peer would be taken as the outstation.
 func ListenTLS(cfg config.TLSConfig) (*tls.Config, error) {
 	switch {
 	case cfg.Cert == "" || cfg.Key == "":
 		return nil, fmt.Errorf("TLS with --listen needs --tls-cert and --tls-key: the master is the TLS server of the connection")
+	case cfg.CACert == "":
+		return nil, fmt.Errorf("TLS with --listen needs --tls-ca: the outstation's certificate is always verified, against the CA certificates of --tls-ca")
 	case cfg.ServerName != "":
 		return nil, fmt.Errorf("--tls-server-name does not apply to --listen; --tls-ca makes the outstation present a certificate of that CA")
 	}
@@ -328,6 +336,28 @@ const dialTimeout = 10 * time.Second
 // port the operating system chooses.
 func SourceDialer(source netip.Addr) *net.Dialer {
 	return &net.Dialer{Timeout: dialTimeout, LocalAddr: &net.TCPAddr{IP: source.AsSlice(), Zone: source.Zone()}}
+}
+
+// MasterDialer is the TCP dialer of `server start --dial`: from source when it is valid,
+// and, with prefixes, only to a master whose IP address lies in one of them (--master-ips),
+// checked on the address the name resolved to before the connection is made.
+func MasterDialer(source netip.Addr, prefixes []netip.Prefix) *net.Dialer {
+	d := &net.Dialer{Timeout: dialTimeout}
+	if source.IsValid() {
+		d.LocalAddr = &net.TCPAddr{IP: source.AsSlice(), Zone: source.Zone()}
+	}
+	if len(prefixes) > 0 {
+		d.Control = func(_, address string, _ syscall.RawConn) error {
+			if _, err := netip.ParseAddrPort(address); err != nil {
+				return fmt.Errorf("the master at %s: %w", address, err)
+			}
+			if InPrefixes(address, prefixes) {
+				return nil
+			}
+			return fmt.Errorf("the master at %s is not among --master-ips", address)
+		}
+	}
+	return d
 }
 
 // ParseSourceAddress parses the IP address of flag; an empty s is the invalid netip.Addr,
@@ -690,7 +720,8 @@ func (t *Tracer) line(dir string, remote net.Addr, text string) {
 	if remote != nil {
 		addr = remote.String()
 	}
-	_, _ = fmt.Fprintf(t.W, "debug: %s %s %s %s\n", time.Now().UTC().Format("15:04:05.000"), dir, addr, text)
+	// An error in text may hold what the peer sent: escaped, on this line.
+	_, _ = fmt.Fprintf(t.W, "debug: %s %s %s %s\n", time.Now().UTC().Format("15:04:05.000"), dir, addr, types.Printable(text))
 }
 
 // DebugLogger returns a logger that writes go-dnp3's own log entries to w, next to the

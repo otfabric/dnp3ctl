@@ -11,6 +11,7 @@ import (
 	"github.com/otfabric/dnp3ctl/internal/cli"
 	"github.com/otfabric/dnp3ctl/internal/config"
 	"github.com/otfabric/dnp3ctl/internal/dnp"
+	"github.com/otfabric/dnp3ctl/internal/errs"
 	"github.com/otfabric/dnp3ctl/internal/format"
 	"github.com/otfabric/dnp3ctl/internal/runner"
 )
@@ -31,7 +32,7 @@ serial:///dev/ttyUSB0) or as --ip with --port, and the link addresses as --maste
 master, default 1) and --outstation (default 10): they must match what the outstation is
 configured with, or it does not answer. With --listen the master does not connect: it
 waits for the outstation to connect to it (the dual end point), on TCP or, with the TLS
-flags, as a TLS server.
+flags, as a TLS server that verifies the outstation's certificate against --tls-ca.
 
 Secure Authentication v5 is enabled by the update key in --sa-update-key-file (or
 DNP3CTL_SA_UPDATE_KEY), or by a pre-shared session key in --sa-key-file (or
@@ -116,6 +117,28 @@ func connCompletion(cmd *cobra.Command) {
 	}
 	_ = cmd.MarkFlagFilename("sa-key-file")
 	objectCompletion(cmd)
+}
+
+// yesFlag gives cmd, a command that changes the outstation, the --yes that confirms it. It
+// has no environment variable: the confirmation is on the command line of each invocation.
+func yesFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("yes", false, "Confirm the change to the outstation: without it the command exits 2 and sends nothing")
+}
+
+// confirmed is validate of a command with yesFlag, followed by the check that --yes was
+// given: invalid input exits 3 as for any command; valid input without --yes exits 2, and
+// nothing is sent either way.
+func confirmed(cmd *cobra.Command, validate func() error) func() error {
+	return func() error {
+		// Invalid input is reported as such first (exit 3); a valid command then needs --yes.
+		if err := validate(); err != nil {
+			return err
+		}
+		if yes, err := cmd.Flags().GetBool("yes"); err != nil || !yes {
+			return errs.New(errs.KindUsage, errs.CodeConfirmationRequired, cmd.CommandPath()+" changes the outstation: pass --yes to confirm", err)
+		}
+		return nil
+	}
 }
 
 // wire loads cfg from the environment, binds its flags to cmd and registers completions.

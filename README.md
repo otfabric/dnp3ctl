@@ -85,13 +85,13 @@ dnp3ctl client poll --ip 127.0.0.1 --outstation 10
 dnp3ctl client monitor --ip 127.0.0.1 --integrity
 
 # Open a breaker with select-before-operate
-dnp3ctl client operate --ip 127.0.0.1 --type crob --index 0 --op latch-off
+dnp3ctl client operate --ip 127.0.0.1 --type crob --index 0 --op latch-off --yes
 
 # Change a set-point
-dnp3ctl client operate --ip 127.0.0.1 --type analog --index 0 --value 11.2
+dnp3ctl client operate --ip 127.0.0.1 --type analog --index 0 --value 11.2 --yes
 
 # Synchronize its clock
-dnp3ctl client time-sync --ip 127.0.0.1
+dnp3ctl client time-sync --ip 127.0.0.1 --yes
 
 # Which outstations are on this subnet?
 dnp3ctl discover --subnets 192.168.1.0/24
@@ -275,17 +275,17 @@ dnp3ctl [command] [flags]
 dnp3ctl client poll
 dnp3ctl client read
 dnp3ctl client monitor
-dnp3ctl client operate
-dnp3ctl client time-sync
-dnp3ctl client restart
-dnp3ctl client unsolicited enable|disable
-dnp3ctl client assign-class
-dnp3ctl client freeze
+dnp3ctl client operate --yes
+dnp3ctl client time-sync --yes
+dnp3ctl client restart --yes
+dnp3ctl client unsolicited enable|disable --yes
+dnp3ctl client assign-class --yes
+dnp3ctl client freeze --yes
 dnp3ctl client attributes
-dnp3ctl client write-attribute
-dnp3ctl client write-deadband
-dnp3ctl client manage
-dnp3ctl client clear-restart
+dnp3ctl client write-attribute --yes
+dnp3ctl client write-deadband --yes
+dnp3ctl client manage --yes
+dnp3ctl client clear-restart --yes
 dnp3ctl client ping
 dnp3ctl client file ls|info|get|put|rm
 dnp3ctl client objects
@@ -296,6 +296,8 @@ dnp3ctl server generate-config
 dnp3ctl discover
 dnp3ctl version [--json]
 ```
+
+**Commands that change an outstation** (`operate`, `time-sync`, `restart`, `unsolicited enable` and `disable`, `assign-class`, `freeze`, `write-attribute`, `write-deadband`, `manage`, `clear-restart`, `file put` and `file rm`), and `client monitor` with a `--time-sync` other than `auto` (the default) and `none`, need **`--yes`**: without it they exit 2 (`confirmation_required`) and send nothing. The flag has no environment variable. Every other client command only reads; what `client monitor` does by itself (answering NEED_TIME by default, clearing the restart indication) is what IEEE 1815-2012 asks of a master and needs no `--yes`.
 
 Every command has `--help`, with a description and examples. Some have a shorter name as well: `client integrity` (`poll`), `control` (`operate`), `time` (`time-sync`), `attrs` or `info` (`attributes`), and `client file list` or `dir` (`ls`), `stat` (`info`), `download` (`get`), `upload` (`put`), `delete` or `del` (`rm`).
 
@@ -335,7 +337,7 @@ Every `dnp3ctl client` command takes the outstation as a URL, as an address and 
 | `--ip host [--port n]` | TCP on port 20000 or `n`; TLS when a `--tls…` flag is given |
 | `--listen host[:port]` | Waits for the outstation to connect: the dual end point (IEEE 1815-2012 annex A.3), for outstations behind a firewall or on a dial-out link. Port 20000 or `--port` when `--listen` names none (`:20000` listens on every interface); TLS when a `--tls…` flag is given |
 
-**The outstation connects (dual end point).** With `--listen` dnp3ctl opens the port, waits up to `--timeout` (default 10 s) for the outstation to connect, and closes the port when the command ends; `client monitor` waits for the outstation again whenever the connection is lost. The result's `target` is the address the outstation connected from. Over TLS dnp3ctl is the TLS **server**: `--tls-cert` and `--tls-key` are its server certificate, and `--tls-ca` requires the outstation to present a certificate of that CA (`--tls-server-name` does not apply). An outstation that does not connect in time ends the command with exit code 4. See [SECURITY.md](SECURITY.md#the-outstation-connects-dual-end-point).
+**The outstation connects (dual end point).** With `--listen` dnp3ctl opens the port, waits up to `--timeout` (default 10 s) for the outstation to connect, and closes the port when the command ends; `client monitor` waits for the outstation again whenever the connection is lost. The result's `target` is the address the outstation connected from. Over TLS dnp3ctl is the TLS **server**: `--tls-cert` and `--tls-key` are its server certificate, and `--tls-ca`, which is required, makes the outstation present a certificate of that CA (`--tls-server-name` does not apply): a TLS server has no system roots to verify its client with, so `--listen` over TLS without `--tls-ca` exits 3 and does not listen. An outstation that does not connect in time ends the command with exit code 4. See [SECURITY.md](SECURITY.md#the-outstation-connects-dual-end-point).
 
 ```console
 # Wait on port 20000 for the outstation, then run an integrity poll
@@ -360,7 +362,7 @@ dnp3ctl client monitor --listen 10.0.0.1:19999 --tls-cert scada.pem --tls-key sc
 | Flag | Meaning |
 |---|---|
 | `--tls` | Use TLS with `--ip` (a `tls://` URL implies it) |
-| `--tls-ca` | PEM file with the CA certificates to verify the outstation with; the system roots by default |
+| `--tls-ca` | PEM file with the CA certificates to verify the outstation with; the system roots by default, and required with `--listen` |
 | `--tls-cert`, `--tls-key` | PEM files with the client certificate and its key, for an outstation that authenticates its masters |
 | `--tls-server-name` | The name to verify the outstation's certificate against, when it is not the host you connect to |
 
@@ -368,7 +370,7 @@ dnp3ctl client monitor --listen 10.0.0.1:19999 --tls-cert scada.pem --tls-key sc
 dnp3ctl client poll --url tls://rtu.example.net --tls-ca ca.pem --tls-cert scada.pem --tls-key scada.key
 ```
 
-The outstation's certificate is always verified; there is no option to turn that off (`--tls-insecure` was removed in v0.13.0). For an outstation with a self-signed certificate, or one of a private CA, pass that certificate or CA with `--tls-ca`.
+The outstation's certificate is always verified, with `--listen` too; there is no option to turn that off (`--tls-insecure` was removed in v0.13.0). For an outstation with a self-signed certificate, or one of a private CA, pass that certificate or CA with `--tls-ca`.
 
 **Secure Authentication v5.** An outstation that runs SAv5 challenges critical requests. Give dnp3ctl its **update key**, with which dnp3ctl negotiates the session keys (session key change), or, for an outstation without key change, a **pre-shared session key**. Keys are hex, in a file or in the environment; they are **never** accepted on the command line, where they would end up in the shell history and the process list. Give one kind of key, not both.
 
@@ -382,11 +384,11 @@ The outstation's certificate is always verified; there is no option to turn that
 | `--sa-user` | User number (default 1) |
 | `--sa-mac` | `hmac-sha256-16` (default), `hmac-sha256-8`, `hmac-sha1-10` or `hmac-sha1-8` |
 | `--sa-aggressive` | Aggressive mode: once the outstation has challenged one request, send critical requests with their MAC, without waiting for a challenge (in `client operate --mode sbo`, the OPERATE after the SELECT). Needs a key |
-| `--sa-challenge-macs` | The MAC algorithms an outstation's challenge may ask for, comma-separated: `hmac-sha256-16`, `hmac-sha256-8`, `hmac-sha1-10`, `hmac-sha1-8`, `hmac-sha1-4`. By default every one but the obsolete `hmac-sha1-4`, and over TCP and UDP not the 8-octet ones either, which IEEE 1815-2012 clause 7.6.1.1 allows on serial links only. A challenge for another algorithm fails the request (exit code 6). The reply uses the algorithm the challenge names; `--sa-mac` is the one of the session key change. Needs a key |
+| `--sa-challenge-macs` | The MAC algorithms an outstation's challenge may ask for, comma-separated: `hmac-sha256-16`, `hmac-sha256-8`, `hmac-sha1-10`, `hmac-sha1-8`, `hmac-sha1-4`. By default every one but the obsolete `hmac-sha1-4`, and over TCP and UDP not the 8-octet ones either, which IEEE 1815-2012 clause 7.6.1.1 allows on serial links only. A challenge for another algorithm fails the request (exit code 6). The reply uses the algorithm the challenge names; `--sa-mac` is the one of the session key change. The MAC of the outstation's key status, and of its confirmation of a session key change, must also use an algorithm of this list or that of `--sa-mac`: list the outstation's algorithm, or name it with `--sa-mac`, or the session key change fails. Needs a key |
 | `--sa-key-change-count` | Change the session keys after this many authentication messages (default 1000, clause 7.6.1.4.4), as well as every `--sa-key-change-interval`; with an update key only |
 
 ```console
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --sa-update-key-file /etc/dnp3/outstation10.update.key
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --sa-update-key-file /etc/dnp3/outstation10.update.key --yes
 
 # The security statistics the outstation keeps for this master (g121v1), by name
 dnp3ctl client read --ip 192.168.1.20 --object g121v1
@@ -461,7 +463,7 @@ The monitor is a long-running master, and runs the procedures of one (go-dnp3 v1
 
 - **At connect** and after every reconnect it enables unsolicited responses for classes 1-3 (`--unsolicited`). With classes to enable, IEEE 1815-2012 clause 5.1.1.2 Rule 1 has it disable them first and run an integrity poll before it enables them; with `--unsolicited none`, the integrity poll runs with `--integrity` only.
 - **When the outstation reports a restart** (which makes it forget the enabled classes) it runs the restart procedure of clause 5.1.1.1.2: it clears the restart indication, synchronizes the time when asked, polls (with `--integrity`) and enables the classes again; stderr says `monitor: the outstation reported a restart`.
-- **When the outstation asks for the time** (NEED_TIME, clause 4.5.5) it answers by itself. `--time-sync` chooses how: `auto` (the default: the LAN procedure over TCP, TLS and UDP, the non-LAN one over serial, and non-LAN for an outstation that refuses LAN), `lan`, `non-lan`, `clear-need-time` (clear the indication without setting the time) or `none` (leave it set).
+- **When the outstation asks for the time** (NEED_TIME, clause 4.5.5) it answers by itself. `--time-sync` chooses how: `auto` (the default: the LAN procedure over TCP, TLS and UDP, the non-LAN one over serial, and non-LAN for an outstation that refuses LAN), `lan`, `non-lan`, `clear-need-time` (clear the indication without setting the time) or `none` (leave it set). An `--time-sync` other than `auto` (the default) and `none` needs `--yes`; the default answer, like clearing the restart indication (clause 5.1.1.1.2), is the master's obligation and needs none.
 - **Virtual terminal output** (g113, IEEE 1815-2012 A.44) is reported like a value: the kind `virtual-terminal`, the virtual port as its index and the octets as text (go-dnp3 v1.16.0 and later). `--object g113` selects it.
 - It reconnects when the connection is lost unless `--no-reconnect` is set; `--reconnect-jitter p` draws each delay from the last p percent below the doubling one, so that masters that lost their connections together do not reconnect together.
 
@@ -470,7 +472,7 @@ The monitor is a long-running master, and runs the procedures of one (go-dnp3 v1
 | `--auto-event-poll` | Poll the event classes the outstation reports events for (IIN1.1-1.3) |
 | `--queue-limit` | Requests that may wait for their turn: polls and the automatic tasks (default 64) |
 | `--no-unsolicited-confirm` | Leave unsolicited responses unconfirmed, a diagnostic: the outstation repeats them, and may answer no request until its first one is confirmed |
-| `--dual-endpoint`, `--dual-endpoint-allow` | With a `tcp://` outstation: also take the connections it establishes, on this address (`host:port` or `:port`), while connecting to it as well (the TCP dual end point of clause 13.2.3.1.3; one connection at a time, the master's own has priority). `--dual-endpoint-allow` takes them only from these addresses or CIDR prefixes. Not with `--listen`, `udp://` or `serial://` |
+| `--dual-endpoint`, `--dual-endpoint-allow` | With a `tcp://` outstation: also take the connections it establishes, on this address (`host:port` or `:port`), while connecting to it as well (the TCP dual end point of clause 13.2.3.1.3; one connection at a time, the master's own has priority). `--dual-endpoint-allow` takes them only from these addresses or CIDR prefixes (an empty entry or list is refused, exit code 3). Not with `--listen`, `udp://` or `serial://` |
 
 With secure authentication the monitor prints the master's own security statistics (IEEE 1815-2012 Table 7-6) that are not zero to stderr when it ends after having connected: `monitor: security statistics of the master: total messages sent 15, …, session key changes 1`.
 
@@ -480,21 +482,21 @@ An outstation that follows IEEE 1815-2012 clause 13.2.3.3, as go-dnp3's does fro
 
 ```console
 # Close a breaker with select-before-operate (the default mode)
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --yes
 
 # Trip it with a direct operate and a 500 ms pulse
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op trip --on-time 500 --mode direct
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op trip --on-time 500 --mode direct --yes
 
 # Pulse an output three times: 200 ms on, 800 ms off
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 4 --op pulse-on --count 3 --on-time 200 --off-time 800
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 4 --op pulse-on --count 3 --on-time 200 --off-time 800 --yes
 
 # Several controls in one request: three outputs, or two set-points
-dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0,1,4 --op latch-on --mode direct
-dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0,1 --value 11.2,230
+dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0,1,4 --op latch-on --mode direct --yes
+dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0,1 --value 11.2,230 --yes
 
 # Set-points: a float, and a 16-bit integer without waiting for an answer
-dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0 --value 11.2
-dnp3ctl client operate --ip 192.168.1.20 --type analog --index 1 --value 1200 --variation 2 --mode direct-no-ack
+dnp3ctl client operate --ip 192.168.1.20 --type analog --index 0 --value 11.2 --yes
+dnp3ctl client operate --ip 192.168.1.20 --type analog --index 1 --value 1200 --variation 2 --mode direct-no-ack --yes
 ```
 
 ```console
@@ -516,40 +518,40 @@ A control the outstation refuses ends with exit code 6 and the status it echoed 
 
 ```console
 # Synchronize the clock: LAN procedure, non-LAN procedure on a serial line, or a fixed time
-dnp3ctl client time-sync --ip 192.168.1.20
-dnp3ctl client time-sync --url serial:///dev/ttyUSB0 --baud 19200 --method non-lan
-dnp3ctl client time-sync --ip 192.168.1.20 --method write --time 2026-01-31T12:00:00Z
+dnp3ctl client time-sync --ip 192.168.1.20 --yes
+dnp3ctl client time-sync --url serial:///dev/ttyUSB0 --baud 19200 --method non-lan --yes
+dnp3ctl client time-sync --ip 192.168.1.20 --method write --time 2026-01-31T12:00:00Z --yes
 
 # Clear NEED_TIME only, where the outstation's time does not matter
-dnp3ctl client time-sync --ip 192.168.1.20 --method clear-need-time
+dnp3ctl client time-sync --ip 192.168.1.20 --method clear-need-time --yes
 
 # Restart the DNP3 application, or the whole outstation
-dnp3ctl client restart --ip 192.168.1.20 --type warm
-dnp3ctl client restart --ip 192.168.1.20 --type cold
+dnp3ctl client restart --ip 192.168.1.20 --type warm --yes
+dnp3ctl client restart --ip 192.168.1.20 --type cold --yes
 
 # Enable unsolicited responses for classes 1 and 2; disable them all
-dnp3ctl client unsolicited enable --ip 192.168.1.20 --class 1,2
-dnp3ctl client unsolicited disable --ip 192.168.1.20
+dnp3ctl client unsolicited enable --ip 192.168.1.20 --class 1,2 --yes
+dnp3ctl client unsolicited disable --ip 192.168.1.20 --yes
 
 # Put analog inputs 0-7 in class 2
-dnp3ctl client assign-class --ip 192.168.1.20 --class 2 --object g30 --range 0-7
+dnp3ctl client assign-class --ip 192.168.1.20 --class 2 --object g30 --range 0-7 --yes
 
 # Freeze all counters; freeze and clear counters 0-3
-dnp3ctl client freeze --ip 192.168.1.20
-dnp3ctl client freeze --ip 192.168.1.20 --object g20 --range 0-3 --clear
+dnp3ctl client freeze --ip 192.168.1.20 --yes
+dnp3ctl client freeze --ip 192.168.1.20 --object g20 --range 0-3 --clear --yes
 
 # Freeze at midnight UTC on 1 January 2027 and every hour from then on (FREEZE_AT_TIME)
-dnp3ctl client freeze --ip 192.168.1.20 --at 2027-01-01T00:00:00Z --interval 1h
+dnp3ctl client freeze --ip 192.168.1.20 --at 2027-01-01T00:00:00Z --interval 1h --yes
 ```
 
 #### Broadcast
 
 ```console
 # Freeze the counters of every outstation on a serial line at the same moment
-dnp3ctl client freeze --url serial:///dev/ttyUSB0 --broadcast no-confirm --no-ack
+dnp3ctl client freeze --url serial:///dev/ttyUSB0 --broadcast no-confirm --no-ack --yes
 
 # Trip output 3 of every outstation, without answers
-dnp3ctl client operate --url serial:///dev/ttyUSB0 --type crob --index 3 --op trip --mode direct-no-ack --broadcast no-confirm
+dnp3ctl client operate --url serial:///dev/ttyUSB0 --type crob --index 3 --op trip --mode direct-no-ack --broadcast no-confirm --yes
 ```
 
 `--broadcast` sends the request to every outstation on the channel at one of the three broadcast addresses (`no-confirm`, `confirm` or `optional`: whether the outstations ask for an application confirmation). Nobody answers a broadcast, so the result reports the request as sent; each outstation executes it and sets IIN1.0 BROADCAST in its next response, which a poll shows. Controls need `--mode direct` or `direct-no-ack`: select-before-operate needs an answer.
@@ -562,18 +564,18 @@ A broadcast cannot be combined with Secure Authentication, and dnp3ctl refuses t
 
 ```console
 # Save the configuration, or stop the outstation's applications
-dnp3ctl client manage --ip 192.168.1.20 --function save-configuration
-dnp3ctl client manage --ip 192.168.1.20 --function stop-application
+dnp3ctl client manage --ip 192.168.1.20 --function save-configuration --yes
+dnp3ctl client manage --ip 192.168.1.20 --function stop-application --yes
 
 # Activate a configuration file on the outstation, or one named by an octet string (ACTIVATE_CONFIG)
-dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-name /config/settings.xml
-dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-string profile-2
+dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-name /config/settings.xml --yes
+dnp3ctl client manage --ip 192.168.1.20 --function activate-config --config-string profile-2 --yes
 
 # Clear DEVICE_RESTART after a restart (the one-shot commands leave it set)
-dnp3ctl client clear-restart --ip 192.168.1.20
+dnp3ctl client clear-restart --ip 192.168.1.20 --yes
 
 # Write the deadband of analog inputs 0-2, and read it back
-dnp3ctl client write-deadband --ip 192.168.1.20 --index 0,1,2 --value 0.5
+dnp3ctl client write-deadband --ip 192.168.1.20 --index 0,1,2 --value 0.5 --yes
 dnp3ctl client read --ip 192.168.1.20 --object g34 --range 0-2
 ```
 
@@ -589,10 +591,10 @@ dnp3ctl client attributes --ip 192.168.1.20 --variation list
 
 # An attribute set the outstation defines, and writing one of its attributes
 dnp3ctl client attributes --ip 192.168.1.20 --set 1
-dnp3ctl client write-attribute --ip 192.168.1.20 --set 1 --variation 2 --value 42 --data-type uint
+dnp3ctl client write-attribute --ip 192.168.1.20 --set 1 --variation 2 --value 42 --data-type uint --yes
 
 # Name the location of the outstation (a user-assigned attribute of set 0)
-dnp3ctl client write-attribute --ip 192.168.1.20 --variation location --value "Substation North"
+dnp3ctl client write-attribute --ip 192.168.1.20 --variation location --value "Substation North" --yes
 
 # Four delay measurements, one per second
 dnp3ctl client ping --ip 192.168.1.20
@@ -611,15 +613,15 @@ dnp3ctl client file get --ip 192.168.1.20 --path /records/disturbance-0001.dat
 dnp3ctl client file get --ip 192.168.1.20 --path /logs/events.csv --output - | tail
 
 # Write, append to and delete a file
-dnp3ctl client file put --ip 192.168.1.20 --input settings.xml --path /config/settings.xml
-dnp3ctl client file put --ip 192.168.1.20 --input today.csv --path /logs/events.csv --append
-dnp3ctl client file rm --ip 192.168.1.20 --path /config/old.xml
+dnp3ctl client file put --ip 192.168.1.20 --input settings.xml --path /config/settings.xml --yes
+dnp3ctl client file put --ip 192.168.1.20 --input today.csv --path /logs/events.csv --append --yes
+dnp3ctl client file rm --ip 192.168.1.20 --path /config/old.xml --yes
 
 # An outstation that wants credentials first (the password is never a flag)
 DNP3CTL_FILE_PASSWORD=… dnp3ctl client file ls --ip 192.168.1.20 --file-user engineer
 ```
 
-`file ls` lists `/` without `--path`. `file get` writes to the base name of `--path` in the current directory, or to `--output` (`-` for stdout), and does not overwrite an existing file without `--force`; when the outstation announces the file's size, a transfer that goes beyond it fails with a protocol error; a new file is readable by its owner only (mode 0600). `file put --permissions` sets the permissions of the new file (octal `644` or `rw-r--r--`, the default), and `--created` its time of creation (an RFC 3339 time; by default the time of the request). `--block-size` limits the blocks asked for or sent (by default the outstation chooses), and `--file-password-file` reads the password of `--file-user` from a file.
+`file ls` lists `/` without `--path`. `file get` writes to the base name of `--path` in the current directory, or to `--output` (`-` for stdout), and does not overwrite an existing file without `--force`; the file is written as it arrives to a temporary file in the same directory (`.dnp3ctl-get-*.part`; in the temporary directory for `--output -`), which becomes the output once the transfer completed and is removed when it did not (also on Ctrl-C, SIGTERM and SIGHUP; a SIGKILL can leave it), so that a failed transfer leaves no partial file and memory does not grow with the file. Without `--force` the file is created only if no file of that name exists when the transfer completes, even one that appeared during it (a dangling symbolic link counts as existing); with `--force` the output is replaced by a rename: a symbolic link is replaced itself, not the file it points to, and an output that is neither a file nor a symbolic link (a directory, or a device such as `/dev/null`) is refused (exit code 3): use `--output -`. `--output -` needs a writable temporary directory (`TMPDIR`). A local name derived from `--path` that is `-` is refused: give `--output`; when the outstation announces the file's size, a transfer that goes beyond it fails with a protocol error; a new file is readable by its owner only (mode 0600). `file put --permissions` sets the permissions of the new file (octal `644` or `rw-r--r--`, the default), and `--created` its time of creation (an RFC 3339 time; by default the time of the request). `--block-size` limits the blocks asked for or sent (by default the outstation chooses), and `--file-password-file` reads the password of `--file-user` from a file.
 
 #### Find outstations
 
@@ -736,7 +738,7 @@ The events are written by a goroutine of their own, so that a stdout that does n
 | `--tls-cert`, `--tls-key` | Serve TLS with this certificate |
 | `--tls-client-ca` | Require a client certificate of this CA (mutual TLS) |
 | `--tls-ca` | With a `tls://` `--dial`: verify the master's certificate against this CA (the system roots by default); `--tls-cert` and `--tls-key` are then the certificate presented to the master, and optional |
-| `--allow` | Only accept clients from these addresses or CIDR prefixes (TCP and TLS) |
+| `--allow` | Only accept clients from these addresses or CIDR prefixes (TCP and TLS). A list given with an empty entry, or empty (`--allow ""`, `--allow ,`), is refused with exit code 3: it never means any address |
 | `--max-sessions` | Maximum number of simultaneous connections (default 16) |
 | `--max-sessions-per-source` | Maximum simultaneous connections from one source, an IPv4 address or an IPv6 /64, below `--max-sessions` (default an eighth of it, at least 1: 2 of 16) |
 | `--max-masters-per-source` | Without `masters` in the configuration: maximum master link addresses whose frames from one source make an association, below 16 (default 2); with `masters` it has no effect |
@@ -745,7 +747,7 @@ The events are written by a goroutine of their own, so that a stdout that does n
 | `--sa-no-aggressive` | With secure authentication: refuse aggressive mode requests (error 4) |
 | `--sa-expected-key-change-interval`, `--sa-expected-key-change-count` | With secure authentication: session keys expire after this many seconds (default 1800) or authentication messages (default 2000) without a session key change (clause 7.6.1.4.5); not a pre-shared session key |
 | `--sa-max-key-status-requests` | With secure authentication: key status requests within the expected key change interval past which the outstation logs an error, 2-255 (default 5, clause 7.6.1.4.6); it answers them all the same |
-| `--master-ips` | Answer only masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP (IEEE 1815-2012 clauses 13.2.3.2.2 d, 13.2.3.1.4 a): a TCP connection from another address is closed, a datagram ignored. Unlike `--allow`, it applies to UDP and to `--dial` as well, and the refusal is not in the event log |
+| `--master-ips` | Answer only masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP (IEEE 1815-2012 clauses 13.2.3.2.2 d, 13.2.3.1.4 a): a TCP connection from another address is closed, a datagram ignored, and with `--dial` the outstation does not connect to a master at another address (checked on the address the name resolves to). Unlike `--allow`, it applies to UDP and to `--dial` as well, and the refusal is not in the event log. As with `--allow`, an empty entry or an empty list is refused with exit code 3 |
 | `--udp-fixed` | With `--udp-peer`: send every response to that address and port, and take datagrams from its IP address only: the fixed master port of Table 13-1, case 1 |
 | `--max-controls` | Controls one request may carry (default 16); the others are answered TOO_MANY_OBJS |
 | `--max-tx-fragment`, `--max-rx-fragment` | The largest response fragment the outstation sends and the largest request it reassembles, at least 249 (default 2048) |
@@ -764,7 +766,7 @@ The full reference of the model is in [docs/server-config.md](docs/server-config
 
 ## Environment Variable Configuration
 
-Every flag can also be set through an environment variable, which is convenient for automation and for flags you would otherwise repeat on every command (`DNP3CTL_URL`, `DNP3CTL_OUTSTATION`, `DNP3CTL_FORMAT`). A flag on the command line wins over the environment. A value that cannot be parsed (a port that is not a number) stops dnp3ctl at startup. A flag that is **required** must still be given on the command line: `--object` (`client read`, `assign-class`), `--type` and `--index` (`operate`), `--type` (`restart`), `--class` (`assign-class`), `--function` (`manage`), `--variation` and `--value` (`write-attribute`), `--index` and `--value` (`write-deadband`), `--path` (`client file info`, `get`, `put`, `rm`; not `ls`, which lists `/`), `--input` (`file put`) and `--subnets` (`discover`). The same rule holds across connection styles: when a flag of one style (`--url`, `--ip`, `--listen` of a client; `--dial`, `--serial`, or `--listen`, `--port`, `--udp`, `--udp-peer`, `--allow` of `server start`) is on the command line, the environment variables of the other styles are ignored, so `--ip` works with `DNP3CTL_URL` set. Two styles both on the command line, or both in the environment, are refused as mutually exclusive. The global flag `--debug` has no environment variable.
+Every flag can also be set through an environment variable, which is convenient for automation and for flags you would otherwise repeat on every command (`DNP3CTL_URL`, `DNP3CTL_OUTSTATION`, `DNP3CTL_FORMAT`). A flag on the command line wins over the environment. A value that cannot be parsed (a port that is not a number) stops dnp3ctl at startup. A variable set to the empty string counts as not set, except the address lists `DNP3CTL_ALLOW`, `DNP3CTL_MASTER_IPS` and `DNP3CTL_DUAL_ENDPOINT_ALLOW`: set empty, they are a list given empty, which is refused (exit code 3) rather than read as any address. A flag that is **required** must still be given on the command line: `--object` (`client read`, `assign-class`), `--type` and `--index` (`operate`), `--type` (`restart`), `--class` (`assign-class`), `--function` (`manage`), `--variation` and `--value` (`write-attribute`), `--index` and `--value` (`write-deadband`), `--path` (`client file info`, `get`, `put`, `rm`; not `ls`, which lists `/`), `--input` (`file put`) and `--subnets` (`discover`). The same rule holds across connection styles: when a flag of one style (`--url`, `--ip`, `--listen` of a client; `--dial`, `--serial`, or `--listen`, `--port`, `--udp`, `--udp-peer`, `--allow` of `server start`) is on the command line, the environment variables of the other styles are ignored, so `--ip` works with `DNP3CTL_URL` set. Two styles both on the command line, or both in the environment, are refused as mutually exclusive. The global flag `--debug` has no environment variable.
 
 Three secrets are read **only** from the environment or a file, never from a flag: `DNP3CTL_SA_UPDATE_KEY` and `DNP3CTL_SA_KEY` (the Secure Authentication keys, as hex; or `--sa-update-key-file`, `--sa-key-file`) and `DNP3CTL_FILE_PASSWORD` (the password of `--file-user`; or `--file-password-file`).
 
@@ -834,7 +836,7 @@ dnp3ctl client read --object g30v5
 | **DNP3CTL_MANAGE_FUNCTION** | string | **client manage**: Management function: initialize-data, initialize-application, start-application, stop-application, save-configuration or activate-config | `--function` |  |
 | **DNP3CTL_MASTER** | uint16 | every client command: Link address of this master; **discover**: Link address the probe is sent from | `--master` | 1 |
 | **DNP3CTL_MASTER_IPS** | strings | **server start**: Only answer masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP: other connections are closed, other datagrams ignored (default: any) | `--master-ips` |  |
-| **DNP3CTL_MASTER_LISTEN** | string | Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert and --tls-key; mutually exclusive with --url and --ip | `--listen` |  |
+| **DNP3CTL_MASTER_LISTEN** | string | Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert, --tls-key and --tls-ca; mutually exclusive with --url and --ip | `--listen` |  |
 | **DNP3CTL_MAX_CONTROLS** | uint16 | **server start**: Controls one request may carry; the others are answered TOO_MANY_OBJS (0 = 16) | `--max-controls` |  |
 | **DNP3CTL_MAX_FRAGMENT** | uint16 | Largest response fragment to reassemble, in octets, 249-65535 (0 = 2048; below 2048 is outside IEEE 1815-2012 clause 4.3 Rule 3) | `--max-fragment` |  |
 | **DNP3CTL_MAX_MASTERS_PER_SOURCE** | uint16 | **server start**: Without masters in the configuration: maximum master link addresses whose frames from one source (an IPv4 address or an IPv6 /64) make an association, below 16 (0 = 2); with masters configured it has no effect | `--max-masters-per-source` |  |
@@ -900,7 +902,7 @@ dnp3ctl client read --object g30v5
 | **DNP3CTL_TIME_METHOD** | string | **client time-sync**: Procedure: lan (RECORD_CURRENT_TIME, then the time of that request), non-lan (DELAY_MEASURE, then the time corrected by the delay), write (the time of --time, without correction) or clear-need-time (clear NEED_TIME, IIN1.4, without setting the time) | `--method` | lan |
 | **DNP3CTL_TIME_SYNC** | string | **client monitor**: What to do when the outstation asks for the time (NEED_TIME): auto (LAN procedure over TCP, TLS and UDP, non-LAN over serial), lan, non-lan, clear-need-time (clear the indication only) or none | `--time-sync` |  |
 | **DNP3CTL_TLS** | bool | Use TLS with --ip (implied by a tls:// URL) | `--tls` |  |
-| **DNP3CTL_TLS_CA** | string | every client command: PEM file with the CA certificates to verify the outstation with (default: system roots); **server start**: With a tls:// --dial: PEM file with the CA certificates to verify the master with (default: system roots) | `--tls-ca` |  |
+| **DNP3CTL_TLS_CA** | string | every client command: PEM file with the CA certificates to verify the outstation with (default: system roots; required with --listen over TLS); **server start**: With a tls:// --dial: PEM file with the CA certificates to verify the master with (default: system roots) | `--tls-ca` |  |
 | **DNP3CTL_TLS_CERT** | string | every client command: PEM file with the own certificate (client authentication); **server start**: PEM file with the server certificate; with --tls-key it makes the server a TLS server (with a tls:// --dial: the certificate presented to the master) | `--tls-cert` |  |
 | **DNP3CTL_TLS_CLIENT_CA** | string | **server start**: PEM file with the CA certificates masters must present a certificate of (mutual TLS) | `--tls-client-ca` |  |
 | **DNP3CTL_TLS_KEY** | string | every client command, **server start**: PEM file with the private key of --tls-cert | `--tls-key` |  |
@@ -937,7 +939,7 @@ Run an integrity poll: `dnp3ctl client poll --ip 192.168.1.20 --outstation 10`. 
 
 ### How do I operate a breaker with select-before-operate?
 
-`dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on` selects, waits for the answer and operates; select-before-operate is the default mode. See [Operate an output](#operate-an-output).
+`dnp3ctl client operate --ip 192.168.1.20 --type crob --index 0 --op latch-on --yes` selects, waits for the answer and operates; select-before-operate is the default mode. See [Operate an output](#operate-an-output).
 
 ### How do I simulate a DNP3 outstation without hardware?
 
@@ -956,7 +958,7 @@ The outstation answered with values and set an error bit in its internal indicat
 
 ### Which outstations and stacks has it been tested with?
 
-The library underneath, [go-dnp3](https://github.com/otfabric/go-dnp3), runs an interoperability suite as master and as outstation against opendnp3, DSC go-dnp3, dnp3py and cB-Sigma dnp3, and as outstation against nfm-dnp3, in the containers of [otfabric/dnp3-interop](https://github.com/otfabric/dnp3-interop) (v0.13.2 for go-dnp3 v1.27.0, which dnp3ctl builds on; among others device attribute sets of every type, broadcast, freeze at time, deadbands, file append and ACTIVATE_CONFIG), and its outstation runs the DNP Users Group's IED certification procedures (dnp3c: 3.1 rev 1 at subset levels 2 and 3, 2.7 at level 2) in CI. That is not a certification. dnp3ctl's own tests run every command against its simulated outstation over TCP, TLS, UDP and a serial stream, and `make interop` runs `client poll`, `read`, `operate`, `time-sync` and `ping` against the outstations of opendnp3, DSC go-dnp3, cB-Sigma dnp3 and dnp3py (dnp3-interop v0.13.3; see [TESTING.md](TESTING.md#interoperability) and [LIMITATIONS.md](LIMITATIONS.md)). If you use dnp3ctl with a device it has trouble with, please [open an issue](https://github.com/otfabric/dnp3ctl/issues) with the `--debug` trace.
+The library underneath, [go-dnp3](https://github.com/otfabric/go-dnp3), runs an interoperability suite as master and as outstation against opendnp3, DSC go-dnp3, dnp3py and cB-Sigma dnp3, and as outstation against nfm-dnp3, in the containers of [otfabric/dnp3-interop](https://github.com/otfabric/dnp3-interop) (v0.13.4 for go-dnp3 v1.28.1, which dnp3ctl builds on; among others device attribute sets of every type, broadcast, freeze at time, deadbands, file append and ACTIVATE_CONFIG), and its outstation runs the DNP Users Group's IED certification procedures (dnp3c: 3.1 rev 1 at subset levels 2 and 3, 2.7 at level 2) in CI. That is not a certification. dnp3ctl's own tests run every command against its simulated outstation over TCP, TLS, UDP and a serial stream, and `make interop` runs `client poll`, `read`, `operate`, `time-sync` and `ping` against the outstations of opendnp3, DSC go-dnp3, cB-Sigma dnp3 and dnp3py (dnp3-interop v0.13.4; see [TESTING.md](TESTING.md#interoperability) and [LIMITATIONS.md](LIMITATIONS.md)). If you use dnp3ctl with a device it has trouble with, please [open an issue](https://github.com/otfabric/dnp3ctl/issues) with the `--debug` trace.
 
 ### Does dnp3ctl support TLS and Secure Authentication?
 

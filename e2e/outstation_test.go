@@ -115,7 +115,7 @@ func TestReadFromASpawnedOutstation(t *testing.T) {
 
 func TestOperateASpawnedOutstation(t *testing.T) {
 	target := outstation(t)
-	out, code := run(t, append([]string{"client", "operate", "--type", "crob", "--index", "0", "--op", "latch-on", "--mode", "sbo"}, target...)...)
+	out, code := run(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "0", "--op", "latch-on", "--mode", "sbo"}, target...)...)
 	if code != 0 || !strings.Contains(out, "SUCCESS") {
 		t.Fatalf("operate: exit code %d\n%s", code, out)
 	}
@@ -125,7 +125,7 @@ func TestOperateASpawnedOutstation(t *testing.T) {
 		t.Errorf("binary output after the control: exit code %d\n%s", code, out)
 	}
 	// A control of an index the outstation does not have is refused: exit code 6.
-	if out, code := run(t, append([]string{"client", "operate", "--type", "crob", "--index", "9", "--op", "latch-on", "--mode", "direct"}, target...)...); code != 6 {
+	if out, code := run(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "9", "--op", "latch-on", "--mode", "direct"}, target...)...); code != 6 {
 		t.Errorf("operate of an unknown index: exit code %d\n%s", code, out)
 	}
 }

@@ -10,14 +10,14 @@ What dnp3ctl does not do, and what it has not been shown to do. The protocol is 
 
 ## Verification
 
-- **Against other implementations:** `make interop` runs `client poll`, `client read`, `client operate`, `client time-sync` and `client ping`, over TCP, against the outstations of opendnp3 3.1.2, DSC go-dnp3 v0.11.0, cB-Sigma dnp3 v0.3.2 and dnp3py 0.6.0 in the images of [dnp3-interop](https://github.com/otfabric/dnp3-interop) v0.13.3 ([TESTING.md](TESTING.md#interoperability)).
+- **Against other implementations:** `make interop` runs `client poll`, `client read`, `client operate`, `client time-sync` and `client ping`, over TCP, against the outstations of opendnp3 3.1.2, DSC go-dnp3 v0.11.0, cB-Sigma dnp3 v0.3.2 and dnp3py 0.6.0 in the images of [dnp3-interop](https://github.com/otfabric/dnp3-interop) v0.13.4 ([TESTING.md](TESTING.md#interoperability)).
 - **Against the simulated outstation only:** every other command, and TLS, UDP, serial lines, the dual end point, Secure Authentication, file transfer and `server start`. Both ends are then go-dnp3, so a mistake in how go-dnp3 reads the protocol would be on both sides. go-dnp3's own interop suite covers more of these against other stacks, as master and as outstation.
 - **Not verified against:** field devices, and commercial or certified stacks. No test needs hardware or a serial port.
 - **Certification:** none. dnp3ctl has not been through a DNP Users Group conformance procedure; the dnp3c run of go-dnp3's outstation is not a certification.
 
 ## Resources
 
-- `client file get` holds the whole file in memory until the transfer has completed, so that a failed transfer leaves no partial file and an existing file is replaced only by a complete one. The size the outstation announces in its answer to OPEN_FILE bounds the transfer (go-dnp3 refuses octets beyond it), but a size of 0 or 0xFFFFFFFF, which mean no size, does not: such a file grows the memory of dnp3ctl as long as the outstation sends it.
+- `client file get` writes the file to a temporary file on disk as it arrives and renames it to the output once the transfer completed, so its memory does not grow with the file. The size the outstation announces in its answer to OPEN_FILE bounds the transfer (go-dnp3 refuses octets beyond it), but a size of 0 or 0xFFFFFFFF, which mean no size, does not: such a file takes disk space as long as the outstation sends it, within `--timeout`. With `--output -` the temporary file is in the temporary directory of the system (`TMPDIR`), which must be writable, and the content goes to stdout once the transfer completed. A SIGKILL, or a power loss, can leave a `.dnp3ctl-get-*.part` file behind; Ctrl-C, SIGTERM and SIGHUP remove it.
 - `discover` refuses to probe more hosts than its safety cap without `--force-large-scan`.
 
 ## Timing

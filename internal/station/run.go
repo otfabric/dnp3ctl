@@ -55,7 +55,7 @@ func dialTarget(cfg *config.ServerConfig) (*config.Target, *tls.Config, error) {
 		return nil, nil, fmt.Errorf("--dial: %w", err)
 	}
 	switch {
-	case cfg.Serial != "" || cfg.UDP || cfg.Listen != "" || cfg.Port != 0 || len(cfg.Allow) > 0:
+	case cfg.Serial != "" || cfg.UDP || cfg.Listen != "" || cfg.Port != 0 || cfg.Allow != nil:
 		return nil, nil, fmt.Errorf("--dial cannot be combined with --serial, --udp, --listen, --port or --allow")
 	case t.TLS():
 		tc, err := dialTLS(cfg)
@@ -97,6 +97,22 @@ func LoadModels(cfg *config.ServerConfig) ([]*Model, error) {
 	return models, nil
 }
 
+// keysOutsideUploads refuses a certificate or key file of cfg that is in the uploads.dir of
+// a model, where a master's file could replace it.
+func keysOutsideUploads(cfg *config.ServerConfig, models []*Model) error {
+	for _, m := range models {
+		for _, f := range []struct{ flag, path string }{
+			{"--tls-cert", cfg.Cert}, {"--tls-key", cfg.Key}, {"--tls-ca", cfg.CACert}, {"--tls-client-ca", cfg.ClientCA},
+			{"--sa-key-file", cfg.SAKeyFile}, {"--sa-update-key-file", cfg.SAUpdateKeyFile},
+		} {
+			if f.path != "" && m.InUploads(f.path) {
+				return fmt.Errorf("%s %s is in uploads.dir %s, where a master could then overwrite it: keep it outside", f.flag, f.path, m.Uploads.Dir)
+			}
+		}
+	}
+	return nil
+}
+
 // plan is a validated configuration of `server start`.
 type plan struct {
 	models []*Model
@@ -110,6 +126,9 @@ type plan struct {
 func check(cfg *config.ServerConfig) (*plan, error) {
 	models, err := LoadModels(cfg)
 	if err != nil {
+		return nil, err
+	}
+	if err := keysOutsideUploads(cfg, models); err != nil {
 		return nil, err
 	}
 	if len(models) > 1 && (cfg.Dial != "" || cfg.UDPPeer != "") {
@@ -286,13 +305,8 @@ func (l *allowListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		ap, perr := netip.ParseAddrPort(c.RemoteAddr().String())
-		if perr == nil {
-			for _, p := range l.allow {
-				if p.Contains(ap.Addr().Unmap()) {
-					return c, nil
-				}
-			}
+		if dnp.InPrefixes(c.RemoteAddr().String(), l.allow) {
+			return c, nil
 		}
 		l.log(types.ServerEvent{Event: "refused", Remote: c.RemoteAddr().String(), Detail: "not in --allow"})
 		_ = c.Close()

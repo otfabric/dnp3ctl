@@ -5,16 +5,20 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/hex"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/otfabric/go-dnp3/secauth"
 
+	"github.com/otfabric/dnp3ctl/internal/dnp"
 	"github.com/otfabric/dnp3ctl/internal/station"
 	"github.com/otfabric/dnp3ctl/internal/stationtest"
 	"github.com/otfabric/dnp3ctl/internal/types"
@@ -52,8 +56,8 @@ func TestTimeAndInterval(t *testing.T) {
 func TestCommandEvents(t *testing.T) {
 	st := stationtest.Start(t, featureModel)
 
-	cli(t, st, "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct").want(t, 0)
-	cli(t, st, "operate", "--type", "analog", "--index", "0", "--value", "50", "--mode", "direct").want(t, 0)
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct").want(t, 0)
+	cli(t, st, "operate", "--yes", "--type", "analog", "--index", "0", "--value", "50", "--mode", "direct").want(t, 0)
 	var res types.PollResult
 	cli(t, st, "poll", "--mode", "event", "--class", "2", "--format", "json").want(t, 0).decode(t, &res)
 	got := map[string]types.Measurement{}
@@ -67,7 +71,7 @@ func TestCommandEvents(t *testing.T) {
 		t.Errorf("analog command event: %+v", res.Measurements)
 	}
 	// A control of an output without command events reports none.
-	cli(t, st, "operate", "--type", "crob", "--index", "0", "--op", "latch-off", "--mode", "sbo").want(t, 0)
+	cli(t, st, "operate", "--yes", "--type", "crob", "--index", "0", "--op", "latch-off", "--mode", "sbo").want(t, 0)
 	cli(t, st, "poll", "--mode", "event", "--format", "json").want(t, 0).decode(t, &res)
 	for _, m := range res.Measurements {
 		if m.Group == 13 {
@@ -84,13 +88,13 @@ func TestAggressiveModeAndSecurityStatistics(t *testing.T) {
 	_ = os.WriteFile(updateFile, []byte(hex.EncodeToString(update)), 0o600)
 
 	// SELECT is challenged; OPERATE goes in aggressive mode: g120v3 first, g120v9 last.
-	r := cli(t, st, "--debug", "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "sbo",
+	r := cli(t, st, "--debug", "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "sbo",
 		"--sa-update-key-file", updateFile, "--sa-aggressive").want(t, 0).has(t, "SUCCESS")
 	if !strings.Contains(r.stderr, "app  OPERATE FIR FIN seq=3 headers=3\n") {
 		t.Errorf("the OPERATE was not sent in aggressive mode (with the g120v3 and g120v9 headers):\n%s", r.stderr)
 	}
 	t.Setenv("DNP3CTL_SA_AGGRESSIVE", "true")
-	cli(t, st, "restart", "--type", "warm", "--sa-update-key-file", updateFile).want(t, 0)
+	cli(t, st, "restart", "--yes", "--type", "warm", "--sa-update-key-file", updateFile).want(t, 0)
 	kind, code := cli(t, st, "poll", "--format", "json").want(t, 3).errorCode(t)
 	if kind != "invalid_input" || code != "invalid_flag_combination" {
 		t.Errorf("aggressive mode without a key: %s/%s", kind, code)
@@ -176,6 +180,45 @@ func TestDualEndPoint(t *testing.T) {
 		// A CA file without certificates.
 		run(t, "client", "poll", "--listen", ":"+port, "--tls-cert", certs.ServerCert, "--tls-key", certs.ServerKey, "--tls-ca", model).
 			want(t, 3).errHas(t, "no certificates found")
+		// Without --tls-ca the outstation's certificate could not be verified: refused
+		// before anything listens.
+		run(t, "client", "poll", "--listen", ":"+port, "--tls-cert", certs.ServerCert, "--tls-key", certs.ServerKey).
+			want(t, 3).errHas(t, "--tls-ca")
+		// An outstation that presents no certificate is not taken.
+		pool, err := dnp.CertPool(certs.CA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				case <-time.After(20 * time.Millisecond):
+				}
+				if c, err := tls.Dial("tcp", "127.0.0.1:"+port, &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}); err == nil {
+					_ = c.Close()
+				}
+			}
+		})
+		run(t, "client", "poll", "--listen", "127.0.0.1:"+port, "--tls-cert", certs.ServerCert, "--tls-key", certs.ServerKey, "--tls-ca", certs.CA, "--timeout", "1000").
+			want(t, 4)
+		close(done)
+		wg.Wait()
+	})
+
+	t.Run("--master-ips", func(t *testing.T) {
+		// The master the outstation dials must be one --master-ips names, as a master that
+		// connects must.
+		port := strconv.Itoa(int(stationtest.FreePort(t)))
+		stop := background(t, "server", "start", "--config", model, "--dial", "tcp://127.0.0.1:"+port, "--master-ips", "192.0.2.1", "--redial-min-delay", "100", "--redial-max-delay", "200")
+		run(t, "client", "poll", "--listen", "127.0.0.1:"+port, "--timeout", "1500").want(t, 4)
+		stop().want(t, 0)
+		stop = background(t, "server", "start", "--config", model, "--dial", "tcp://127.0.0.1:"+port, "--master-ips", "127.0.0.0/8")
+		run(t, "client", "poll", "--listen", "127.0.0.1:"+port).want(t, 0).has(t, "12 objects")
+		stop().want(t, 0)
 	})
 
 	t.Run("the outstation does not connect", func(t *testing.T) {

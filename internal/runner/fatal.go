@@ -86,8 +86,11 @@ func errorInfoFromErr(err error) types.ErrorInfo {
 	}
 }
 
+// writeCauseChain writes the causes of err, one line each: a cause may be an error of
+// go-dnp3 that holds the text of a peer, whose control characters and line breaks are
+// escaped.
 func writeCauseChain(w io.Writer, err error) {
 	for c := errors.Unwrap(err); c != nil; c = errors.Unwrap(c) {
-		_, _ = fmt.Fprintf(w, "cause: %s\n", types.PrintableLines(c.Error()))
+		_, _ = fmt.Fprintf(w, "cause: %s\n", types.Printable(c.Error()))
 	}
 }

@@ -11,6 +11,10 @@ const (
 	CodeInvalidConfig          = "invalid_config"
 	CodeInvalidKey             = "invalid_key"
 
+	// CodeConfirmationRequired is the usage error of a command that changes the outstation,
+	// given without --yes.
+	CodeConfirmationRequired = "confirmation_required"
+
 	CodeTransportConnectFailed = "transport_connect_failed"
 	CodeTransportTLSFailed     = "transport_tls_failed"
 	CodeConnectionLost         = "connection_lost"

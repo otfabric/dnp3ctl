@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,8 +60,10 @@ type Model struct {
 	Files      []FileSpec     `yaml:"files,omitempty" json:"files,omitempty"`
 	Uploads    UploadSpec     `yaml:"uploads,omitempty" json:"uploads"`
 
-	// dir is the directory of the model file: relative paths in the model start there.
-	dir string
+	// dir is the directory of the model file: relative paths in the model start there;
+	// file is the model file itself. Both are empty for a model not loaded from a file.
+	dir  string
+	file string
 }
 
 // OutstationSpec holds what concerns the outstation as a whole.
@@ -225,7 +228,8 @@ type UploadSpec struct {
 	// Accept makes the outstation take the files masters write, and delete files.
 	Accept bool `yaml:"accept,omitempty" json:"accept,omitempty"`
 	// Dir, when set, is where written files are stored (relative to the model file), under
-	// their name. Without it they are kept in memory only; with it in memory as well.
+	// their name. Without it they are kept in memory only; with it in memory as well. It
+	// may not hold the model file or the files of the model given by path.
 	Dir string `yaml:"dir,omitempty" json:"dir,omitempty"`
 	// MaxFiles is the most files masters may have written that the outstation holds at a
 	// time, the transfers in progress included: the open of a write to another name is
@@ -349,7 +353,7 @@ func Load(file string) (*Model, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
-	m.dir = filepath.Dir(file)
+	m.dir, m.file = filepath.Dir(file), file
 	if err := m.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -376,6 +380,66 @@ func (m *Model) resolve(p string) string {
 		return p
 	}
 	return filepath.Join(m.dir, p)
+}
+
+// uploadsOverwrite returns the files the outstation reads that are in uploads.dir, or
+// below it: the model file and the files of the model given by path. A file a master
+// writes there would replace one of them.
+func (m *Model) uploadsOverwrite() []string {
+	var out []string
+	inside := func(p string) {
+		if m.InUploads(p) {
+			out = append(out, p)
+		}
+	}
+	if m.file != "" {
+		inside(m.file)
+	}
+	for _, f := range m.Files {
+		if f.Path != "" {
+			inside(m.resolve(f.Path))
+		}
+	}
+	return out
+}
+
+// foldsCase is true where file systems ignore the case of names by default (macOS,
+// Windows): there uploads.dir is compared without case, which may refuse a directory a
+// case-sensitive volume would allow, never the other way round.
+var foldsCase = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+
+// InUploads reports whether the file p is in uploads.dir, or the directory itself, so that
+// a master's file could replace it. A model without uploads.dir has no such file.
+func (m *Model) InUploads(p string) bool {
+	if m.Uploads.Dir == "" {
+		return false
+	}
+	dir, file := realPath(m.resolve(m.Uploads.Dir)), realPath(p)
+	if foldsCase {
+		dir, file = strings.ToLower(dir), strings.ToLower(file)
+	}
+	rel, err := filepath.Rel(dir, file)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// realPath returns p as an absolute path with the symbolic links of the part of it that
+// exists resolved: a directory that is to be created is compared by the directory it is
+// created in.
+func realPath(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+	rest := ""
+	for d := abs; ; d = filepath.Dir(d) {
+		if r, err := filepath.EvalSymlinks(d); err == nil {
+			return filepath.Join(r, rest)
+		}
+		if filepath.Dir(d) == d {
+			return abs
+		}
+		rest = filepath.Join(filepath.Base(d), rest)
+	}
 }
 
 // Address returns the link address of the outstation.
@@ -604,6 +668,11 @@ func (m *Model) Validate() error {
 	}
 	if m.Uploads.MaxFiles < 0 || m.Uploads.MaxBytes < 0 {
 		bad("uploads: max_files and max_bytes cannot be negative")
+	}
+	if m.Uploads.Dir != "" {
+		for _, f := range m.uploadsOverwrite() {
+			bad("uploads.dir %s holds %s, which a master could then overwrite: give the uploads a directory of their own", m.Uploads.Dir, f)
+		}
 	}
 
 	if len(problems) == 0 {

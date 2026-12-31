@@ -373,6 +373,13 @@ func TestTracer(t *testing.T) {
 	if addr.Network() != "serial" {
 		t.Error("serialAddr.Network")
 	}
+	// An error that holds what a peer sent stays on its line, escaped.
+	b.Reset()
+	tr.OnDisconnect(addr, errors.New("lost: \x1b[31m\nFORGED"))
+	tr.OnDecodeError(addr, errors.New("bad \x07\r\nFORGED"))
+	if got := b.String(); strings.ContainsAny(got, "\x1b\x07\r") || strings.Count(got, "\n") != 2 {
+		t.Errorf("trace of peer text: %q", got)
+	}
 }
 
 func TestKnownObjects(t *testing.T) {

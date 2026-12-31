@@ -6,7 +6,7 @@ package config
 // IEC 62351-3). They apply to tls:// URLs, or to --ip when --tls is set.
 type TLSConfig struct {
 	TLS        bool   `env:"DNP3CTL_TLS" desc:"Use TLS with --ip (implied by a tls:// URL)" flag:"tls"`
-	CACert     string `env:"DNP3CTL_TLS_CA" desc:"PEM file with the CA certificates to verify the outstation with (default: system roots)" flag:"tls-ca"`
+	CACert     string `env:"DNP3CTL_TLS_CA" desc:"PEM file with the CA certificates to verify the outstation with (default: system roots; required with --listen over TLS)" flag:"tls-ca"`
 	Cert       string `env:"DNP3CTL_TLS_CERT" desc:"PEM file with the own certificate (client authentication)" flag:"tls-cert"`
 	Key        string `env:"DNP3CTL_TLS_KEY" desc:"PEM file with the private key of --tls-cert" flag:"tls-key"`
 	ServerName string `env:"DNP3CTL_TLS_SERVER_NAME" desc:"Name to verify the outstation certificate against (default: the host)" flag:"tls-server-name"`
@@ -58,7 +58,7 @@ type ConnConfig struct {
 	URL                string `env:"DNP3CTL_URL" desc:"Outstation URL: tcp://host[:port], tls://host[:port], udp://host[:port] or serial:///dev/ttyUSB0 (ports default to 20000, and 19999 for tls); mutually exclusive with --ip/--port" flag:"url"`
 	IP                 string `env:"DNP3CTL_IP" desc:"Outstation IP address or host name, over TCP (used when --url is not set)" flag:"ip"`
 	Port               uint16 `env:"DNP3CTL_PORT" desc:"Outstation TCP port (used when --url is not set), or the port of --listen" flag:"port"`
-	Listen             string `env:"DNP3CTL_MASTER_LISTEN" desc:"Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert and --tls-key; mutually exclusive with --url and --ip" flag:"listen"`
+	Listen             string `env:"DNP3CTL_MASTER_LISTEN" desc:"Wait for the outstation to connect instead of connecting to it (dual end point): the address to listen on, host, host:port or :port (without a port in it, --port); TLS with --tls-cert, --tls-key and --tls-ca; mutually exclusive with --url and --ip" flag:"listen"`
 	SourceAddress      string `env:"DNP3CTL_SOURCE_ADDRESS" desc:"Local IP address to connect from, over tcp://, tls:// and udp:// (default: chosen by the operating system), for a host with several interfaces or an outstation that accepts known master addresses only" flag:"source-address"`
 	UDPLocalPort       uint16 `env:"DNP3CTL_UDP_LOCAL_PORT" desc:"With udp:// URLs: send from this local UDP port, for outstations that answer only a configured master endpoint (often 20000); 0 = any free port" flag:"udp-local-port"`
 	Timeout            uint32 `env:"DNP3CTL_TIMEOUT" desc:"Timeout in milliseconds for connecting and for each request, retries included (0 = 10000)" flag:"timeout"`
@@ -127,7 +127,7 @@ type MonitorConfig struct {
 	QueueLimit           uint16   `env:"DNP3CTL_QUEUE_LIMIT" desc:"Requests that may wait for their turn, polls and automatic tasks (0 = 64)" flag:"queue-limit"`
 	NoUnsolicitedConfirm bool     `env:"DNP3CTL_NO_UNSOLICITED_CONFIRM" desc:"Do not confirm unsolicited responses (diagnostics only: the outstation repeats them, and may answer no request until it is confirmed)" flag:"no-unsolicited-confirm"`
 	DualEndpoint         string   `env:"DNP3CTL_DUAL_ENDPOINT" desc:"Also take the connections the outstation establishes, on this address (host:port or :port), while connecting to it as well (TCP dual end point; the master's own connection has priority); not with --listen, udp:// or serial://" flag:"dual-endpoint"`
-	DualEndpointAllow    []string `env:"DNP3CTL_DUAL_ENDPOINT_ALLOW" desc:"With --dual-endpoint: only take connections from these addresses or CIDR prefixes (default: any)" flag:"dual-endpoint-allow"`
+	DualEndpointAllow    []string `env:"DNP3CTL_DUAL_ENDPOINT_ALLOW" empty:"refuse" desc:"With --dual-endpoint: only take connections from these addresses or CIDR prefixes (default: any)" flag:"dual-endpoint-allow"`
 	OutputFormat         string   `env:"DNP3CTL_FORMAT" desc:"Output format: text, json, or table" flag:"format"`
 }
 
@@ -319,7 +319,7 @@ type ServerConfig struct {
 	Key                   string   `env:"DNP3CTL_TLS_KEY" desc:"PEM file with the private key of --tls-cert" flag:"tls-key"`
 	CACert                string   `env:"DNP3CTL_TLS_CA" desc:"With a tls:// --dial: PEM file with the CA certificates to verify the master with (default: system roots)" flag:"tls-ca"`
 	ClientCA              string   `env:"DNP3CTL_TLS_CLIENT_CA" desc:"PEM file with the CA certificates masters must present a certificate of (mutual TLS)" flag:"tls-client-ca"`
-	Allow                 []string `env:"DNP3CTL_ALLOW" desc:"Only accept TCP and TLS clients from these addresses or CIDR prefixes (default: any)" flag:"allow"`
+	Allow                 []string `env:"DNP3CTL_ALLOW" empty:"refuse" desc:"Only accept TCP and TLS clients from these addresses or CIDR prefixes (default: any)" flag:"allow"`
 	SAReplyTimeout        uint32   `env:"DNP3CTL_SA_REPLY_TIMEOUT" desc:"Secure authentication: milliseconds a challenge waits for the master's reply (0 = 2000)" flag:"sa-reply-timeout"`
 	SAStatisticsClass     uint8    `env:"DNP3CTL_SA_STATISTICS_CLASS" desc:"Secure authentication: event class 1-3 of security statistic events, g122 (0 = 1)" flag:"sa-statistics-class"`
 	SAStatisticsEvery     uint32   `env:"DNP3CTL_SA_STATISTICS_THRESHOLD" desc:"Secure authentication: increments of a security statistic between two of its events, 1-65535, for every statistic --sa-threshold does not name (0 = the defaults of IEEE 1815-2012 Table 7-6)" flag:"sa-statistics-threshold"`
@@ -328,7 +328,7 @@ type ServerConfig struct {
 	SAExpectedKeyInterval uint32   `env:"DNP3CTL_SA_EXPECTED_KEY_CHANGE_INTERVAL" desc:"Secure authentication: seconds session keys stay valid without a session key change (0 = 1800); not for a pre-shared session key" flag:"sa-expected-key-change-interval"`
 	SAExpectedKeyCount    uint32   `env:"DNP3CTL_SA_EXPECTED_KEY_CHANGE_COUNT" desc:"Secure authentication: authentication messages session keys serve without a session key change (0 = 2000)" flag:"sa-expected-key-change-count"`
 	SAMaxKeyStatus        uint8    `env:"DNP3CTL_SA_MAX_KEY_STATUS_REQUESTS" desc:"Secure authentication: key status requests within the expected key change interval before the outstation logs an error, 2-255 (0 = 5)" flag:"sa-max-key-status-requests"`
-	MasterIPs             []string `env:"DNP3CTL_MASTER_IPS" desc:"Only answer masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP: other connections are closed, other datagrams ignored (default: any)" flag:"master-ips"`
+	MasterIPs             []string `env:"DNP3CTL_MASTER_IPS" empty:"refuse" desc:"Only answer masters from these IP addresses or CIDR prefixes, over TCP, TLS and UDP: other connections are closed, other datagrams ignored (default: any)" flag:"master-ips"`
 	UDPFixed              bool     `env:"DNP3CTL_UDP_FIXED" desc:"With --udp-peer: always send to that address and port, and take datagrams from its IP address only (a fixed master port, IEEE 1815-2012 Table 13-1 case 1)" flag:"udp-fixed"`
 	MaxControls           uint16   `env:"DNP3CTL_MAX_CONTROLS" desc:"Controls one request may carry; the others are answered TOO_MANY_OBJS (0 = 16)" flag:"max-controls"`
 	MaxTxFragment         uint16   `env:"DNP3CTL_MAX_TX_FRAGMENT" desc:"Largest response fragment to send, in octets, at least 249 (0 = 2048)" flag:"max-tx-fragment"`

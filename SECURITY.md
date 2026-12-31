@@ -38,7 +38,7 @@ Plain DNP3 carries no encryption, and without Secure Authentication no authentic
 
 `dnp3ctl` supports DNP3 over TLS (IEEE 1815-2012 Annex B, IEC 62351-3): `tls://` URLs with `--tls-ca`, and `--tls-cert` / `--tls-key` for mutual authentication; the server takes `--tls-cert`, `--tls-key` and `--tls-client-ca`. TLS 1.2 is the minimum.
 
-- The outstation's certificate is always verified, against `--tls-ca` or the system roots; nothing turns that off. For a self-signed outstation, pass its certificate (or the CA that signed it) with `--tls-ca`. `--tls-insecure` and `DNP3CTL_TLS_INSECURE` were removed in v0.13.0: either one is now an error that names `--tls-ca`
+- The outstation's certificate is always verified, against `--tls-ca` or the system roots; nothing turns that off. With `--listen` dnp3ctl is the TLS server, which has no system roots to verify its client with: there `--tls-ca` is required, and without it the command exits 3 and does not listen. For a self-signed outstation, pass its certificate (or the CA that signed it) with `--tls-ca`. `--tls-insecure` and `DNP3CTL_TLS_INSECURE` were removed in v0.13.0: either one is now an error that names `--tls-ca`
 - Private keys are read from the files you name and are never written or printed. Keep them readable by you alone
 
 ### Secure Authentication v5
@@ -50,7 +50,7 @@ Plain DNP3 carries no encryption, and without Secure Authentication no authentic
 
 Keys are handled as follows:
 
-- They are read from files (`--sa-update-key-file`, `--sa-key-file`) or environment variables (`DNP3CTL_SA_UPDATE_KEY`, `DNP3CTL_SA_KEY`), as hex, and **never** accepted as a flag: a flag would end up in the shell history and the process list. Keep key files readable by you alone (`chmod 600`), and prefer the files to the environment on shared hosts. On Unix, dnp3ctl warns on stderr when a key file or the file of `--file-password-file` can be accessed by its group or by others, and uses it all the same. Give one kind of key, not both
+- They are read from files (`--sa-update-key-file`, `--sa-key-file`) or environment variables (`DNP3CTL_SA_UPDATE_KEY`, `DNP3CTL_SA_KEY`), as hex, and **never** accepted as a flag: a flag would end up in the shell history and the process list. Keep key files readable by you alone (`chmod 600`), and prefer the files to the environment on shared hosts. On Unix, dnp3ctl warns on stderr when a key file, the file of `--file-password-file` or the TLS private key of `--tls-key` can be accessed by its group or by others, and uses it all the same. Give one kind of key, not both
 - The MAC defaults to HMAC-SHA-256 truncated to 16 octets; the HMAC-SHA-1 variants exist for older outstations
 - **Aggressive mode** (`--sa-aggressive`, `DNP3CTL_SA_AGGRESSIVE`; clause 7.5.2.2.4): once the outstation has challenged one request, the master sends further critical requests with their MAC over that last challenge, without waiting for a new one. It saves a round trip per control and needs a key like any secure authentication; the outstation checks the MAC and the challenge sequence number. Within one command it applies from the second critical request on: in `client operate --mode sbo` the OPERATE after the challenged SELECT
 - **Security statistics** (clause 7.6): an outstation with secure authentication counts, per master, its authentication failures, session key changes, critical messages and the other statistics of the standard. `client read --object g121v1` shows them by name; the simulated outstation keeps them and reports g122 events in class 1 every 10 increments (by default; `--sa-statistics-class`, `--sa-statistics-threshold`). A rising `authentication failures` or `unexpected messages` count is worth a look
@@ -63,7 +63,7 @@ Keys are handled as follows:
 With `client … --listen` dnp3ctl waits for an outstation to connect to it (IEEE 1815-2012 annex A.3), and with `server start --dial` the simulated outstation connects to its master. A listening master takes the **first connection** that arrives on its port as the outstation, and a dialing outstation serves whoever answers at the address:
 
 - Listen on the interface the outstation comes from (`--listen 10.0.0.1`), not on every interface, and only for as long as the command runs (it closes the port when it ends)
-- Use TLS where the network is not trusted: `--listen` with `--tls-cert`, `--tls-key` and `--tls-ca`, so that the outstation must present a certificate of that CA; `server start --dial tls://…` verifies the master's certificate against `--tls-ca` (the system roots by default) and presents `--tls-cert` when given
+- Use TLS where the network is not trusted: `--listen` with `--tls-cert`, `--tls-key` and `--tls-ca` (required over TLS), so that the outstation must present a certificate of that CA; `server start --dial tls://…` verifies the master's certificate against `--tls-ca` (the system roots by default) and presents `--tls-cert` when given
 - Link addresses still apply: a connection from a station with another link address gets no answer, and Secure Authentication works as on a connection the master makes
 
 ### File Transfer Credentials
@@ -71,6 +71,8 @@ With `client … --listen` dnp3ctl waits for an outstation to connect to it (IEE
 `--file-user` sends credentials with AUTHENTICATE_FILE. The password comes from `--file-password-file` or `DNP3CTL_FILE_PASSWORD`, never from a flag. DNP3 sends it in clear: use it over TLS or on a trusted network only.
 
 ### Commands That Change an Outstation
+
+Each of them, and `client monitor` with a `--time-sync` other than `auto` (the default) and `none`, needs **`--yes`** on its command line: without it the command exits 2 (`confirmation_required`) and sends nothing. The flag has no environment variable, so that a variable left in the shell cannot confirm a change.
 
 - **`client operate`** operates outputs and changes set-points. On real equipment this opens and closes breakers, starts pumps and changes what a plant does. Know what an index controls before sending to it. Everything is validated before anything is sent, and a control is sent exactly once, also with `--retries`
 - **`client time-sync`** changes the outstation's clock, and with it the time stamps of its events
@@ -94,8 +96,8 @@ With `client … --listen` dnp3ctl waits for an outstation to connect to it (IEE
 
 ### Running a Server
 
-- `server start` listens on **all network interfaces** and accepts **any client** by default. Use `--listen` to bind to one address, `--allow` to restrict the clients, `--master-ips` to restrict the masters over TCP, TLS and UDP alike, `masters` in the model to restrict the link addresses answered, or a host firewall
-- The simulated outstation executes every control it is sent on its simulated points, and takes and deletes files when the model accepts uploads. With `uploads.dir` written files are stored below that directory under their (cleaned) name; a name cannot escape the directory
+- `server start` listens on **all network interfaces** and accepts **any client** by default. Use `--listen` to bind to one address, `--allow` to restrict the clients, `--master-ips` to restrict the masters over TCP, TLS and UDP alike (a list given empty, or with an empty entry, is refused rather than read as any address), `masters` in the model to restrict the link addresses answered, or a host firewall
+- The simulated outstation executes every control it is sent on its simulated points, and takes and deletes files when the model accepts uploads. With `uploads.dir` written files are stored below that directory under their (cleaned) name; a name cannot escape the directory. The directory may not hold the model file or a file of the model given by `path`
 - A model may reference files on disk (`files[].path`): the server serves whatever those paths name to any client it accepts. A relative `path` is read through an `os.Root` of the model file's directory and cannot leave it, through `..` or a symbolic link; an absolute `path` is read as written. Uploads to `uploads.dir` are written and removed through an `os.Root` of that directory in the same way
 - What a model makes the server hold is bounded: a model file holds at most 16 MiB, a `files[].path` must name a regular file, and a file of the model, by `path`, `content` or `size`, holds at most 4 294 967 295 octets; each is checked from its size before anything is read or made. The files masters write are held in memory (also with `uploads.dir`), up to `uploads.max_files` files (default 64) of `uploads.max_bytes` octets together (default 64 MiB), the transfers in progress included
 - Restart requests (`restart_delay`) keep at most one restart pending: further requests are answered with the time left and add none, and none is carried out once the server stops
@@ -104,7 +106,7 @@ With `client … --listen` dnp3ctl waits for an outstation to connect to it (IEE
 ### Output
 
 - Command output, event logs and fetched files contain process values, addresses and network details, which may be sensitive operational data. Be careful when storing or sharing them
-- Strings an outstation sends (device attributes, file names, octet strings) are written to text and table output with their control characters escaped (`\x1b`, `\r`, `\n`), so that they cannot move the cursor or start a line of their own; JSON output has them as JSON escapes. An error message on stderr, which can quote the text of a file status, has its control characters escaped line by line. A value that is NaN or infinite is `null` with `non_finite` in JSON ([json-output.md](docs/json-output.md))
+- Strings an outstation sends (device attributes, file names, octet strings) are written to text and table output with their control characters escaped (`\x1b`, `\r`, `\n`), so that they cannot move the cursor or start a line of their own; JSON output has them as JSON escapes. Text an outstation sends that reaches stderr (the text of a file status or of an authentication error, in an error message, a `client monitor` state line, a `cause:` line or the `--debug` trace) has its control characters and line breaks escaped, and stays on the line of the message. A value that is NaN or infinite is `null` with `non_finite` in JSON ([json-output.md](docs/json-output.md))
 - A key that is not hex is refused with the position of the first character that is not a hex digit, never with the character itself, also with `--debug`
 - `--debug` prints every frame sent and received to stderr, including the authentication objects of Secure Authentication (challenges and MACs, not the key)
 

@@ -128,11 +128,11 @@ func TestControlSentOnceWithRetries(t *testing.T) {
 		args  []string
 		sends int
 	}{
-		{[]string{"client", "operate", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct"}, 1},
-		{[]string{"client", "operate", "--type", "crob", "--index", "1", "--op", "latch-on"}, 1}, // the SELECT
-		{[]string{"client", "operate", "--type", "analog", "--index", "0", "--value", "5", "--mode", "direct"}, 1},
-		{[]string{"client", "freeze"}, 1},
-		{[]string{"client", "restart", "--type", "cold"}, 1},
+		{[]string{"client", "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on", "--mode", "direct"}, 1},
+		{[]string{"client", "operate", "--yes", "--type", "crob", "--index", "1", "--op", "latch-on"}, 1}, // the SELECT
+		{[]string{"client", "operate", "--yes", "--type", "analog", "--index", "0", "--value", "5", "--mode", "direct"}, 1},
+		{[]string{"client", "freeze", "--yes"}, 1},
+		{[]string{"client", "restart", "--yes", "--type", "cold"}, 1},
 		// A read is safe to repeat: it is sent once and three times more.
 		{[]string{"client", "read", "--object", "g1v0"}, 4},
 	} {

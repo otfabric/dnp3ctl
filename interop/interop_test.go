@@ -15,7 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strconv"
@@ -27,16 +27,16 @@ import (
 	"github.com/otfabric/dnp3ctl/cmd"
 )
 
-// The reference outstations of otfabric/dnp3-interop v0.13.3 (opendnp3 3.1.2, DSC go-dnp3
+// The reference outstations of otfabric/dnp3-interop v0.13.4 (opendnp3 3.1.2, DSC go-dnp3
 // v0.11.0, cB-Sigma dnp3 v0.3.2, dnp3py 0.6.0), by multi-arch index digest from the
 // release's manifest.json. Moving to another release means changing these constants. An
 // image can be overridden for a candidate: DNP3CTL_INTEROP_<NAME>_IMAGE.
 const (
-	interopRelease = "v0.13.3"
-	opendnp3Image  = "ghcr.io/otfabric/dnp3-interop-opendnp3@sha256:507239db407b77f783ccdfe54cce509102c7fa97ab1abc0f3be38b755e8dc81f"
-	dscImage       = "ghcr.io/otfabric/dnp3-interop-dscsystems@sha256:63eb07e0756964563bad8176ab9080e4b71cdb4a0a301733f764a661954f5703"
-	cbsigmaImage   = "ghcr.io/otfabric/dnp3-interop-cbsigma@sha256:253e5127a2c3bbbd42473d2f11e2fee1b378985f92edf437d40ae7cc80ac9e3e"
-	dnp3pyImage    = "ghcr.io/otfabric/dnp3-interop-dnp3py@sha256:e2825a1e3cec43994553877013047a5611f2e4093d42aaa635a838a6b89f25c8"
+	interopRelease = "v0.13.4"
+	opendnp3Image  = "ghcr.io/otfabric/dnp3-interop-opendnp3@sha256:dc17840ee7aeb7cd621ee1b7aa217cd54e549c75b57e7b41b3e91d5317109bf8"
+	dscImage       = "ghcr.io/otfabric/dnp3-interop-dscsystems@sha256:a27e4b9aef18c98968ccebeae49db88ced52030332ed44ad70428e7c4be37e5f"
+	cbsigmaImage   = "ghcr.io/otfabric/dnp3-interop-cbsigma@sha256:315082d7e8e6d5431b0fa69f466e0a515d33aa7ddfb586a6516995418525f3d2"
+	dnp3pyImage    = "ghcr.io/otfabric/dnp3-interop-dnp3py@sha256:6b4aab801cb7fbb2a5a2fc7c73b43070137c552f03ac351264399f50b6cf6726"
 )
 
 // adapter is a reference image and the fixture its outstation serves: the baseline, or for
@@ -69,11 +69,18 @@ func docker(args ...string) (string, string, error) {
 func requireDocker(t *testing.T) {
 	t.Helper()
 	if _, _, err := docker("version", "--format", "{{.Server.Version}}"); err != nil {
-		if os.Getenv("DNP3CTL_REQUIRE_INTEROP") == "1" {
-			t.Fatalf("DNP3CTL_REQUIRE_INTEROP=1 and Docker is not available: %v", err)
-		}
-		t.Skipf("Docker is not available (set DNP3CTL_REQUIRE_INTEROP=1 to fail instead): %v", err)
+		skipUnlessRequired(t, "Docker is not available: %v", err)
 	}
+}
+
+// skipUnlessRequired skips the test, or fails it with DNP3CTL_REQUIRE_INTEROP=1, where
+// every peer must run.
+func skipUnlessRequired(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv("DNP3CTL_REQUIRE_INTEROP") == "1" {
+		t.Fatalf("DNP3CTL_REQUIRE_INTEROP=1: "+format, args...)
+	}
+	t.Skipf(format+" (set DNP3CTL_REQUIRE_INTEROP=1 to fail instead)", args...)
 }
 
 // capabilities is the part of print-capabilities (dnp3-interop contract 1.6) the suite
@@ -121,7 +128,7 @@ func outstation(t *testing.T, a adapter) ([]string, *fixture) {
 		t.Fatalf("capabilities are not JSON: %v", err)
 	}
 	if !caps.Roles.Server {
-		t.Skipf("%s has no outstation", a.name)
+		skipUnlessRequired(t, "%s has no outstation", a.name)
 	}
 	file := "/fixtures/" + a.fixture + "/fixture.json"
 	out, stderr, err = docker("run", "--rm", "--entrypoint", "cat", a.image, file)
@@ -136,14 +143,10 @@ func outstation(t *testing.T, a adapter) ([]string, *fixture) {
 		t.Fatalf("fixture %s lacks the points the suite checks: %+v", file, fx)
 	}
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
+	// Docker picks the host port: no port is chosen here and lost to another process
+	// before the container takes it.
 	name := fmt.Sprintf("dnp3ctl-interop-%s-%d-%d", a.name, os.Getpid(), seq.Add(1))
-	if _, stderr, err := docker("run", "-d", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:20000", port), a.image, "server", "--fixture", file); err != nil {
+	if _, stderr, err := docker("run", "-d", "--name", name, "-p", "127.0.0.1::20000", a.image, "server", "--fixture", file); err != nil {
 		t.Fatalf("start %s: %v\n%s", a.name, err, stderr)
 	}
 	t.Cleanup(func() {
@@ -164,6 +167,15 @@ func outstation(t *testing.T, a adapter) ([]string, *fixture) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	mapped, stderr, err := docker("port", name, "20000/tcp")
+	if err != nil {
+		t.Fatalf("the port of %s: %v\n%s", a.name, err, stderr)
+	}
+	ap, err := netip.ParseAddrPort(strings.TrimSpace(strings.SplitN(mapped, "\n", 2)[0]))
+	if err != nil {
+		t.Fatalf("the port of %s: %q: %v", a.name, mapped, err)
+	}
+	port := int(ap.Port())
 	return []string{"--ip", "127.0.0.1", "--port", strconv.Itoa(port),
 		"--outstation", strconv.Itoa(int(fx.Outstation.Address)), "--master", strconv.Itoa(int(fx.Outstation.MasterAddress)),
 		"--timeout", "10000"}, fx
@@ -250,13 +262,15 @@ func TestCommandsAgainstReferenceOutstations(t *testing.T) {
 			}
 
 			// A control of the first binary output that needs no select, direct, then the
-			// output read back.
+			// output read back. A fixture without one checks no control: that fails.
+			operated := false
 			for _, p := range fx.BinaryOutputs {
 				if p.Selected {
 					continue
 				}
+				operated = true
 				idx := strconv.Itoa(int(p.Index))
-				r := dnp3ctl(t, append([]string{"client", "operate", "--type", "crob", "--index", idx, "--op", "latch-on", "--mode", "direct"}, target...)...)
+				r := dnp3ctl(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", idx, "--op", "latch-on", "--mode", "direct"}, target...)...)
 				if r.code != 0 || !strings.Contains(r.stdout, "SUCCESS") {
 					t.Errorf("operate crob %s: exit code %d\n%s%s", idx, r.code, r.stdout, r.stderr)
 					break
@@ -267,15 +281,18 @@ func TestCommandsAgainstReferenceOutstations(t *testing.T) {
 				}
 				break
 			}
+			if !operated {
+				t.Errorf("fixture %s has no binary output without select: the control is not checked", a.fixture)
+			}
 
-			if r := dnp3ctl(t, append([]string{"client", "time-sync"}, target...)...); r.code != 0 {
+			if r := dnp3ctl(t, append([]string{"client", "time-sync", "--yes"}, target...)...); r.code != 0 {
 				t.Errorf("time-sync: exit code %d\n%s%s", r.code, r.stdout, r.stderr)
 			}
 			if r := dnp3ctl(t, append([]string{"client", "ping", "--count", "2", "--interval", "100"}, target...)...); r.code != 0 {
 				t.Errorf("ping: exit code %d\n%s%s", r.code, r.stdout, r.stderr)
 			}
 			// A refusal of the outstation is exit code 6: an object it does not have.
-			if r := dnp3ctl(t, append([]string{"client", "operate", "--type", "crob", "--index", "999", "--op", "latch-on", "--mode", "direct"}, target...)...); r.code != 6 {
+			if r := dnp3ctl(t, append([]string{"client", "operate", "--yes", "--type", "crob", "--index", "999", "--op", "latch-on", "--mode", "direct"}, target...)...); r.code != 6 {
 				t.Errorf("operate of an index the outstation does not have: exit code %d, want 6\n%s%s", r.code, r.stdout, r.stderr)
 			}
 		})

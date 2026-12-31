@@ -5,6 +5,7 @@ package station
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -59,10 +60,14 @@ type fileServer struct {
 	held     int64
 	adding   int
 	sending  int64
+	// writing holds the transfer in progress of each name that is being written or
+	// appended to, under mu: a name has one at a time, so that the copies of the files
+	// appends make stay within the octets counted.
+	writing map[string]*writeFile
 }
 
 func newFileServer(m *Model, log func(types.ServerEvent), now func() time.Time) (*fileServer, error) {
-	fs := &fileServer{files: map[string]*memEntry{}, accept: m.Uploads.Accept, log: log, now: now}
+	fs := &fileServer{files: map[string]*memEntry{}, writing: map[string]*writeFile{}, accept: m.Uploads.Accept, log: log, now: now}
 	fs.maxFiles, fs.maxBytes = m.Uploads.limits()
 	if m.Uploads.Dir != "" {
 		fs.dir = m.resolve(m.Uploads.Dir)
@@ -126,9 +131,20 @@ func (s *fileServer) list(name string) []app.FileDescriptor {
 	return out
 }
 
+// masterName is cleanName for a name a master sends. go-dnp3 keys the files it holds open
+// by the cleaned name without trimming spaces (FILE_LOCKED for a delete of an open file,
+// IEEE 1815-2012 5.3.8 Rule 11): a name with spaces around it would be another key to the
+// library but the same file here, so it names no file of the outstation.
+func masterName(name string) (string, error) {
+	if strings.TrimSpace(name) != name {
+		return "", errors.New("spaces around the file name")
+	}
+	return cleanName(name)
+}
+
 // Open implements server.FileServer.
 func (s *fileServer) Open(_ context.Context, req server.FileRequest) (server.File, app.FileStatus) {
-	name, err := cleanName(req.Name)
+	name, err := masterName(req.Name)
 	if err != nil {
 		return nil, app.FileNotFound
 	}
@@ -158,6 +174,10 @@ func (s *fileServer) Open(_ context.Context, req server.FileRequest) (server.Fil
 		if s.isDir(name) {
 			return nil, app.FilePermissionDenied
 		}
+		if s.writing[name] != nil {
+			s.event(types.ServerEvent{Event: "file", Detail: "write of " + name + " refused: it is being written"})
+			return nil, app.FileLocked
+		}
 		// A write to a name that holds no upload yet adds a file once it completes: it counts
 		// toward uploads.max_files from the open.
 		prev := s.files[name]
@@ -170,6 +190,16 @@ func (s *fileServer) Open(_ context.Context, req server.FileRequest) (server.Fil
 		// to keeps its own.
 		w := &writeFile{fs: s, name: name, perm: req.Permissions, created: req.Created, adds: adds}
 		if prev != nil && req.Mode == app.FileModeAppend {
+			// The transfer holds a copy of prev's octets: they count from the open, as octets
+			// sent, for an upload too (whose own octets count already, until the append
+			// completes and replaces it).
+			n := int64(len(prev.data))
+			if s.held+s.sending+n > s.maxBytes {
+				s.event(types.ServerEvent{Event: "file", Detail: fmt.Sprintf("append to %s refused: the files masters wrote would hold more than %d octets, the most uploads.max_bytes allows", name, s.maxBytes)})
+				return nil, app.FilePermissionDenied
+			}
+			s.sending += n
+			w.sent += n
 			w.buf.Write(prev.data)
 			w.created = prev.created
 		}
@@ -179,6 +209,7 @@ func (s *fileServer) Open(_ context.Context, req server.FileRequest) (server.Fil
 		if adds {
 			s.adding++
 		}
+		s.writing[name] = w
 		return w, app.FileSuccess
 	default:
 		return nil, app.FileInvalidMode
@@ -187,7 +218,7 @@ func (s *fileServer) Open(_ context.Context, req server.FileRequest) (server.Fil
 
 // Delete implements server.FileServer.
 func (s *fileServer) Delete(_ context.Context, name string, _ uint32) app.FileStatus {
-	clean, err := cleanName(name)
+	clean, err := masterName(name)
 	if err != nil {
 		return app.FileNotFound
 	}
@@ -196,6 +227,11 @@ func (s *fileServer) Delete(_ context.Context, name string, _ uint32) app.FileSt
 	if !s.accept {
 		s.event(types.ServerEvent{Event: "file", Detail: "delete of " + clean + " refused: uploads are not accepted"})
 		return app.FilePermissionDenied
+	}
+	if s.writing[clean] != nil {
+		// A file that is open may not be deleted (IEEE 1815-2012 5.3.8 Rule 11).
+		s.event(types.ServerEvent{Event: "file", Detail: "delete of " + clean + " refused: it is being written"})
+		return app.FileLocked
 	}
 	e, ok := s.files[clean]
 	if !ok {
@@ -206,7 +242,9 @@ func (s *fileServer) Delete(_ context.Context, name string, _ uint32) app.FileSt
 		s.held -= int64(len(e.data))
 	}
 	delete(s.files, clean)
-	if s.dir != "" {
+	// Only a file a master wrote is on disk: a file of the same name there that this
+	// outstation did not write stays.
+	if s.dir != "" && e.uploaded {
 		s.removeOnDisk(clean)
 	}
 	s.event(types.ServerEvent{Event: "file", Detail: "deleted " + clean})
@@ -215,7 +253,7 @@ func (s *fileServer) Delete(_ context.Context, name string, _ uint32) app.FileSt
 
 // Info implements server.FileServer.
 func (s *fileServer) Info(_ context.Context, name string) (app.FileDescriptor, app.FileStatus) {
-	clean, err := cleanName(name)
+	clean, err := masterName(name)
 	if err != nil {
 		return app.FileDescriptor{}, app.FileNotFound
 	}
@@ -281,6 +319,9 @@ func (s *fileServer) removeOnDisk(name string) {
 // transfer w, when not nil, ends in the same step, so that its octets count once: in the
 // transfer or in the file.
 func (s *fileServer) store(name string, data []byte, perm app.Permissions, created app.Timestamp, w *writeFile) error {
+	if err := s.admit(w); err != nil {
+		return err
+	}
 	if s.dir != "" {
 		if err := s.storeOnDisk(name, data); err != nil {
 			s.release(w)
@@ -301,6 +342,28 @@ func (s *fileServer) store(name string, data []byte, perm app.Permissions, creat
 	s.uploads++
 	s.held += int64(len(data))
 	s.event(types.ServerEvent{Event: "file", Detail: fmt.Sprintf("received %s (%d octets)", path.Clean(name), len(data))})
+	return nil
+}
+
+// admit counts the transfer w, which replaces an upload and so was opened without counting
+// toward uploads.max_files, as one that adds a file when its name holds no upload any
+// more; past uploads.max_files it ends w and refuses it.
+func (s *fileServer) admit(w *writeFile) error {
+	if w == nil || w.adds {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if prev := s.files[w.name]; prev != nil && prev.uploaded {
+		return nil
+	}
+	if s.uploads+s.adding >= s.maxFiles {
+		s.releaseLocked(w)
+		s.event(types.ServerEvent{Event: "file", Detail: fmt.Sprintf("write of %s refused: the outstation holds %d files masters wrote, the most uploads.max_files allows", w.name, s.maxFiles)})
+		return fmt.Errorf("%s: the outstation holds %d files masters wrote, the most it keeps", w.name, s.maxFiles)
+	}
+	w.adds = true
+	s.adding++
 	return nil
 }
 
@@ -331,6 +394,9 @@ func (s *fileServer) releaseLocked(w *writeFile) {
 		return
 	}
 	w.done = true
+	if s.writing[w.name] == w {
+		delete(s.writing, w.name)
+	}
 	s.sending -= w.sent
 	if w.adds {
 		s.adding--

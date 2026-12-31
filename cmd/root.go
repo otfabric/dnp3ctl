@@ -104,7 +104,9 @@ DNP3CTL_FORMAT=json) prints the same as one JSON object.`,
 
 // Execute runs the root command and returns the process exit code (main should call os.Exit).
 func Execute() int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// A hangup (a closed terminal) stops a command as Ctrl-C does, so that it cleans up:
+	// the temporary file of `client file get` included. Windows never delivers SIGHUP.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	return Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 }

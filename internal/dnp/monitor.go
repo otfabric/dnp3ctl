@@ -51,6 +51,15 @@ func TimeSyncModes() map[string]string {
 	}
 }
 
+// MonitorChangesOutstation reports whether cfg asks the monitor to change the outstation
+// beyond what IEEE 1815-2012 asks of every master: a --time-sync other than auto (the
+// default answer to NEED_TIME) and none, which chooses how the outstation's clock is set or
+// its NEED_TIME cleared. Such a monitor needs --yes.
+func MonitorChangesOutstation(cfg *config.MonitorConfig) bool {
+	mode := strings.ToLower(strings.TrimSpace(cfg.TimeSync))
+	return mode != "" && mode != "auto" && mode != "none"
+}
+
 // monitorOptions returns the options of cfg that only a long-running master has, and the
 // listener of --dual-endpoint, which the caller closes when it is not handed to a client.
 func monitorOptions(cfg *config.MonitorConfig, listen bool) ([]client.Option, net.Listener, error) {
@@ -120,29 +129,40 @@ func allowFunc(allow []netip.Prefix) func(net.Addr) bool {
 	if len(allow) == 0 {
 		return nil
 	}
-	return func(a net.Addr) bool {
-		ap, err := netip.ParseAddrPort(a.String())
-		if err != nil {
-			return false
-		}
-		for _, p := range allow {
-			if p.Contains(ap.Addr().Unmap()) {
-				return true
-			}
-		}
+	return func(a net.Addr) bool { return InPrefixes(a.String(), allow) }
+}
+
+// InPrefixes reports whether the IP address of addrPort ("host:port", as a net.Addr
+// prints it) lies in one of prefixes. The zone of a link-local address is not part of the
+// check, and an IPv4-mapped IPv6 address is taken as its IPv4 address; an addrPort that
+// is no IP address and port lies in none.
+func InPrefixes(addrPort string, prefixes []netip.Prefix) bool {
+	ap, err := netip.ParseAddrPort(addrPort)
+	if err != nil {
 		return false
 	}
+	addr := ap.Addr().WithZone("").Unmap()
+	for _, p := range prefixes {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 // ParsePrefixes parses a list of IP addresses and CIDR prefixes, as --allow, --master-ips
 // and --dual-endpoint-allow take them; an address is a prefix of its full length. flag
-// names the list in errors.
+// names the list in errors. A nil list is a flag not given; a list that was given but is
+// empty, or has an empty entry, is refused: it must never mean "any address".
 func ParsePrefixes(list []string, flag string) ([]netip.Prefix, error) {
+	if list != nil && len(list) == 0 {
+		return nil, fmt.Errorf("invalid %s: empty; give at least one address or CIDR prefix, or leave out %s", flag, flag)
+	}
 	var out []netip.Prefix
 	for _, s := range list {
 		s = strings.TrimSpace(s)
 		if s == "" {
-			continue
+			return nil, fmt.Errorf("invalid %s: an empty entry; give addresses or CIDR prefixes, separated by commas", flag)
 		}
 		if p, err := netip.ParsePrefix(s); err == nil {
 			out = append(out, p.Masked())
@@ -258,7 +278,8 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, progress io.Writer,
 	lost := make(chan error, 1)
 	state := func(st dnp3.State, err error) {
 		if err != nil && ctx.Err() == nil {
-			_, _ = fmt.Fprintf(progress, "monitor: %s: %v\n", st, err)
+			// The error may hold text the outstation sent: on this line, escaped.
+			_, _ = fmt.Fprintf(progress, "monitor: %s: %s\n", st, peer(err))
 		} else {
 			_, _ = fmt.Fprintf(progress, "monitor: %s\n", st)
 		}
