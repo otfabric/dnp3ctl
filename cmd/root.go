@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/otfabric/dnp3ctl/internal/config"
 	"github.com/otfabric/dnp3ctl/internal/dnp"
 	"github.com/otfabric/dnp3ctl/internal/errs"
+	"github.com/otfabric/dnp3ctl/internal/format"
 	"github.com/otfabric/dnp3ctl/internal/runner"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -112,7 +114,13 @@ func Execute() int {
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	root, err := buildRoot()
 	if err != nil {
-		return runner.RenderFatal(nil, err, stdout, stderr, false)
+		// An environment variable that cannot be parsed stops dnp3ctl before the command
+		// tree exists: the error follows --format json of the command line all the same.
+		inv := &runner.Invocation{}
+		if f, ok := startupFormat(args); ok {
+			inv.SetOutputFormat(f)
+		}
+		return runner.RenderFatal(inv, err, stdout, stderr, false)
 	}
 	root.SetArgs(args)
 	root.SetOut(stdout)
@@ -142,6 +150,16 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 // buildRoot is NewRootCmd with a malformed or removed environment variable reported as
 // invalid input instead of a panic: the configuration of every command is read when the
 // tree is built.
+// startupFormat returns the format of an error found before the command tree exists:
+// --format of the command line. server generate-config is left out: its --format is the
+// format of the model it writes, and its errors are always the error: line.
+func startupFormat(args []string) (format.OutputFormat, bool) {
+	if slices.Contains(args, "generate-config") {
+		return "", false
+	}
+	return runner.RequestedFormat(nil, args)
+}
+
 func buildRoot() (root *cobra.Command, err error) {
 	if err := config.CheckRemovedEnv(config.Getenv); err != nil {
 		return nil, errs.InvalidInput(errs.CodeInvalidInput, err.Error(), err)
