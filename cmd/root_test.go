@@ -549,6 +549,74 @@ func TestServer(t *testing.T) {
 		(<-done).want(t, 0).has(t, "refused", "not in --allow")
 	})
 
+	t.Run("several outstations: TLS, allow-list and per-source share", func(t *testing.T) {
+		// The outstations of several models are served by one server.Group: the client
+		// certificate, --allow and the share of a source hold there as for one outstation.
+		first, second := filepath.Join(dir, "group10.yaml"), filepath.Join(dir, "group11.yaml")
+		_ = os.WriteFile(first, []byte(stationtest.Model), 0o600)
+		_ = os.WriteFile(second, []byte("outstation: {name: Second, address: 11}\npoints: [{type: binary-input, index: 0, value: false}]\n"), 0o600)
+		models := []string{"--config", first, "--config", second, "--listen", "127.0.0.1"}
+		certs := stationtest.NewCerts(t)
+		port := strconv.Itoa(int(stationtest.FreePort(t)))
+		ctx, stop := context.WithCancel(context.Background())
+		done := make(chan result, 1)
+		go func() {
+			done <- runCtx(t, ctx, append([]string{"server", "start", "--port", port, "--tls-cert", certs.ServerCert, "--tls-key", certs.ServerKey,
+				"--tls-client-ca", certs.CA}, models...)...)
+		}()
+		url := "tls://127.0.0.1:" + port
+		eventually(t, "the TLS server to answer", func() bool {
+			return run(t, "client", "ping", "--count", "1", "--timeout", "300", "--url", url, "--outstation", "11", "--tls-ca", certs.CA, "--tls-cert", certs.ClientCert, "--tls-key", certs.ClientKey).code == 0
+		})
+		run(t, "client", "poll", "--url", url, "--outstation", "11", "--tls-ca", certs.CA, "--timeout", "1500").want(t, 4)
+		stop()
+		(<-done).want(t, 0)
+
+		ctx, stop = context.WithCancel(context.Background())
+		go func() {
+			done <- runCtx(t, ctx, append([]string{"server", "start", "--port", port, "--allow", "192.0.2.1"}, models...)...)
+		}()
+		eventually(t, "the server to listen", func() bool {
+			conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 200*time.Millisecond)
+			if err == nil {
+				_ = conn.Close()
+			}
+			return err == nil
+		})
+		run(t, "client", "ping", "--count", "1", "--timeout", "500", "--ip", "127.0.0.1", "--port", port, "--outstation", "11").want(t, 4)
+		stop()
+		(<-done).want(t, 0).has(t, "refused", "not in --allow")
+
+		ctx, stop = context.WithCancel(context.Background())
+		go func() {
+			done <- runCtx(t, ctx, append([]string{"server", "start", "--port", port}, models...)...)
+		}()
+		var conns []net.Conn
+		eventually(t, "the server to listen", func() bool {
+			conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 200*time.Millisecond)
+			if err == nil {
+				conns = append(conns, conn)
+			}
+			return err == nil
+		})
+		for len(conns) < 3 {
+			conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conns = append(conns, conn)
+		}
+		_ = conns[2].SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+		if _, err := conns[2].Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("a third connection from one source was kept by the group: %v", err)
+		}
+		for _, c := range conns {
+			_ = c.Close()
+		}
+		stop()
+		(<-done).want(t, 0)
+	})
+
 	t.Run("per-source share", func(t *testing.T) {
 		// Three connections from 127.0.0.1: the third is closed at once with the default
 		// share of 2, and kept with --max-sessions-per-source 3.
