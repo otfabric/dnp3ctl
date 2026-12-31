@@ -68,6 +68,7 @@ func TestMonitorTimeSync(t *testing.T) {
 		want string // the request that answers NEED_TIME, or "" for none
 	}{
 		{"", "RECORD_CURRENT_TIME"},
+		{"auto", "RECORD_CURRENT_TIME"},
 		{"lan", "RECORD_CURRENT_TIME"},
 		{"non-lan", "DELAY_MEASURE"},
 		{"clear-need-time", "WRITE"},
@@ -81,7 +82,8 @@ func TestMonitorTimeSync(t *testing.T) {
 			if tc.mode != "" {
 				args = append(args, "--time-sync", tc.mode)
 			}
-			if tc.mode != "" && tc.mode != "none" {
+			// auto is the default, and like none needs no --yes.
+			if tc.mode != "" && tc.mode != "auto" && tc.mode != "none" {
 				// It changes the outstation: refused without --yes, and nothing is sent.
 				r := cli(t, st, append(args, "--format", "json")...).want(t, 2)
 				if _, code := r.errorCode(t); code != "confirmation_required" {

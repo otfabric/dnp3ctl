@@ -40,7 +40,7 @@ an integrity poll before enabling them (clause 5.1.1.2 Rule 1).
 Unlike the one-shot commands, the monitor answers NEED_TIME by itself (clause 4.5.5):
 --time-sync auto (the default) uses the LAN procedure over TCP, TLS and UDP and the
 non-LAN one over serial; lan and non-lan always use that procedure, clear-need-time only
-clears the indication, and none leaves it set. An explicit --time-sync other than none
+clears the indication, and none leaves it set. A --time-sync other than auto and none
 sets the outstation's clock or its indication, and needs --yes; the default answer to
 NEED_TIME and the clearing of the restart indication are what IEEE 1815-2012 asks of a
 master (clauses 4.5.5 and 5.1.1.1.2), and need none. --auto-event-poll polls the classes the
