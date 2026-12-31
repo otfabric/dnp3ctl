@@ -11,7 +11,7 @@ Hardening: tests, platforms, documents, and the findings of a security review. O
 
 ### Changed
 
-- **Built on go-dnp3 v1.28.0** (was v1.27.0) (go-dnp3 RELEASE.md, v1.28.0; the library's exported API is unchanged). What dnp3ctl users notice:
+- **Built on go-dnp3 v1.28.1** (was v1.27.0) (go-dnp3 RELEASE.md, v1.28.0 and v1.28.1; the library's exported API is unchanged). What dnp3ctl users notice:
   - `--sa-challenge-macs`: the MAC of the outstation's key status, and of its confirmation of a session key change, is accepted only with an algorithm of the list or that of `--sa-mac` (IEEE 1815-2012 clause 7.6.1.1.1). Before, every default algorithm was accepted, HMAC-SHA-1 included, whatever the list. A list that leaves out the algorithm the outstation uses now fails the session key change (exit code 6, `authentication_failed`); add that algorithm to the list or name it with `--sa-mac`.
   - An IIN2 error bit (2.0, 2.1, 2.2, 2.4) in any fragment of a multi-fragment response now counts as in the last fragment did before: a refusal (exit code 6), or for a poll or read that returned values a partial success (exit code 7). With select-before-operate, a SELECT whose earlier fragment sets one no longer leads to the OPERATE (clause 4.4.4.3 Rule 8).
   - A repeated last fragment or a secure authentication challenge restarts the response timeout at most 3 times between two new fragments, so an outstation that repeats them no longer keeps a command waiting without end; such a command now ends with exit code 5.
@@ -42,6 +42,7 @@ Hardening: tests, platforms, documents, and the findings of a security review. O
 
 ### Fixed
 
+- **`client monitor` answers an outstation that restarts just as the master's startup ends** (go-dnp3 v1.28.1). An outstation that restarted right after answering the startup's ENABLE_UNSOLICITED kept its restart indication (IIN1.7) and its unsolicited responses disabled: the monitor reported the restart and then neither cleared it nor enabled unsolicited responses again, so no more events came. It now runs the restart procedure (IEEE 1815-2012 clause 5.1.1.1.2), and likewise synchronizes the time when NEED_TIME is reported at that moment. An outstation that has just started is still polled once at connect.
 - **Text an outstation sends stays on its line on stderr.** The text of an authentication error (g120v7) in a `client monitor` state line, the text of a file status (g70v4) in an error message, the `cause:` lines of `--debug` and the `--debug` frame trace escape control characters and line breaks, so that the outstation's text cannot start a line of its own or control the terminal.
 - **`server start`**: a write that replaced a file a master wrote, and whose name no longer holds one when it completes, is checked against `uploads.max_files` again.
 - **`--allow`, `--master-ips` and `--dual-endpoint-allow` take a link-local IPv6 peer** (`fe80::1%eth0`) by its address: the zone of the interface is no longer part of the check, which refused every such peer.
@@ -50,7 +51,7 @@ Hardening: tests, platforms, documents, and the findings of a security review. O
 ### Tests and CI
 
 - The tests now run on linux/arm64, macOS and Windows, as linux/386 (a 32-bit `int`, as on the linux/arm/v7 release target) and on one processor with the e2e suite of the binary, on every pull request; the e2e suite ran nightly only. Windows found two tests that assumed Unix paths or a fast machine; both are fixed.
-- `make interop` runs `client poll`, `read`, `operate`, `time-sync` and `ping` against the outstations of opendnp3 3.1.2, DSC go-dnp3 v0.11.0, cB-Sigma dnp3 v0.3.2 and dnp3py 0.6.0 (dnp3-interop v0.13.3, pinned by digest), on every pull request on amd64 and arm64. Until now dnp3ctl had no test against another implementation of its own.
+- `make interop` runs `client poll`, `read`, `operate`, `time-sync` and `ping` against the outstations of opendnp3 3.1.2, DSC go-dnp3 v0.11.0, cB-Sigma dnp3 v0.3.2 and dnp3py 0.6.0 (dnp3-interop v0.13.4, pinned by digest), on every pull request on amd64 and arm64. Until now dnp3ctl had no test against another implementation of its own.
 - Every test with an outstation, and the test packages as a whole, fail when a goroutine or a file descriptor is left behind (`internal/leakcheck`).
 - The interoperability suite fails, rather than skips, a peer without an outstation under `DNP3CTL_REQUIRE_INTEROP=1` (as `make interop` and CI run it), fails when a fixture has no binary output it can control, and lets Docker choose the host port of a peer.
 - New: every client command rejects bad flags, values, combinations and environment variables with the documented exit code and JSON error kind and sends nothing, and every command that changes an outstation refuses to run without `--yes`; several outstations behind one port keep the client certificate, `--allow` and the share of a source; every example of the README runs against the simulated outstation; keys and passwords from files and the environment appear nowhere in the output, `--debug` included; `client file get` leaves an existing file alone when a transfer is refused or fails.
@@ -58,7 +59,7 @@ Hardening: tests, platforms, documents, and the findings of a security review. O
 ### Documentation
 
 - New TESTING.md (what each kind of test shows, the platforms, the interoperability suite), LIMITATIONS.md (scope, verification, resources, platforms) and ARCHITECTURE.md (packages, the flow of a command, goroutines). LIMITATIONS.md records that a file of an outstation that announces no size is bounded by `--timeout` only (on disk, no longer in memory).
-- The README's answer on tested stacks names the dnp3-interop release of go-dnp3 v1.28.0 (v0.13.4; it named v0.12.1 of go-dnp3 v1.16.0).
+- The README's answer on tested stacks names the dnp3-interop release of go-dnp3 v1.28.1 (v0.13.4; it named v0.12.1 of go-dnp3 v1.16.0).
 - otfabric/engineering policy 1.12 (was 1.11).
 
 ---

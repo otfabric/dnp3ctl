@@ -27,16 +27,16 @@ import (
 	"github.com/otfabric/dnp3ctl/cmd"
 )
 
-// The reference outstations of otfabric/dnp3-interop v0.13.3 (opendnp3 3.1.2, DSC go-dnp3
+// The reference outstations of otfabric/dnp3-interop v0.13.4 (opendnp3 3.1.2, DSC go-dnp3
 // v0.11.0, cB-Sigma dnp3 v0.3.2, dnp3py 0.6.0), by multi-arch index digest from the
 // release's manifest.json. Moving to another release means changing these constants. An
 // image can be overridden for a candidate: DNP3CTL_INTEROP_<NAME>_IMAGE.
 const (
-	interopRelease = "v0.13.3"
-	opendnp3Image  = "ghcr.io/otfabric/dnp3-interop-opendnp3@sha256:507239db407b77f783ccdfe54cce509102c7fa97ab1abc0f3be38b755e8dc81f"
-	dscImage       = "ghcr.io/otfabric/dnp3-interop-dscsystems@sha256:63eb07e0756964563bad8176ab9080e4b71cdb4a0a301733f764a661954f5703"
-	cbsigmaImage   = "ghcr.io/otfabric/dnp3-interop-cbsigma@sha256:253e5127a2c3bbbd42473d2f11e2fee1b378985f92edf437d40ae7cc80ac9e3e"
-	dnp3pyImage    = "ghcr.io/otfabric/dnp3-interop-dnp3py@sha256:e2825a1e3cec43994553877013047a5611f2e4093d42aaa635a838a6b89f25c8"
+	interopRelease = "v0.13.4"
+	opendnp3Image  = "ghcr.io/otfabric/dnp3-interop-opendnp3@sha256:dc17840ee7aeb7cd621ee1b7aa217cd54e549c75b57e7b41b3e91d5317109bf8"
+	dscImage       = "ghcr.io/otfabric/dnp3-interop-dscsystems@sha256:a27e4b9aef18c98968ccebeae49db88ced52030332ed44ad70428e7c4be37e5f"
+	cbsigmaImage   = "ghcr.io/otfabric/dnp3-interop-cbsigma@sha256:315082d7e8e6d5431b0fa69f466e0a515d33aa7ddfb586a6516995418525f3d2"
+	dnp3pyImage    = "ghcr.io/otfabric/dnp3-interop-dnp3py@sha256:6b4aab801cb7fbb2a5a2fc7c73b43070137c552f03ac351264399f50b6cf6726"
 )
 
 // adapter is a reference image and the fixture its outstation serves: the baseline, or for
