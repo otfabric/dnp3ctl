@@ -100,7 +100,7 @@ func TestWritableVariationsAboveByte(t *testing.T) {
 
 // uploadServer is the file server of a model with uploads, and a check of its counts: the
 // files masters wrote and their octets are what the server counts, and with the transfers
-// in progress within the limits.
+// in progress within the limits; the octets the transfers hold are counted.
 func uploadServer(t *testing.T, model string) (*fileServer, func(step string)) {
 	t.Helper()
 	m, err := Parse([]byte(model))
@@ -127,7 +127,15 @@ func uploadServer(t *testing.T, model string) (*fileServer, func(step string)) {
 				files++
 			}
 		}
+		// The transfers in progress, one per name, hold no more than the octets counted:
+		// an append's copy of an upload is in held, that of a model file in sending.
+		var buffered int64
+		for _, w := range fs.writing {
+			buffered += int64(w.buf.Len())
+		}
 		switch {
+		case buffered > fs.held+fs.sending:
+			t.Errorf("%s: the transfers in progress hold %d octets, past the %d counted", step, buffered, fs.held+fs.sending)
 		case octets != fs.held || files != fs.uploads:
 			t.Errorf("%s: %d uploads of %d octets, counted %d of %d", step, files, octets, fs.uploads, fs.held)
 		case octets+fs.sending > fs.maxBytes || files+fs.adding > fs.maxFiles:

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/otfabric/go-dnp3/app"
 	"github.com/otfabric/go-dnp3/client"
 	"github.com/otfabric/go-dnp3/link"
 
@@ -96,5 +97,75 @@ func TestUploadTotalOverDNP3(t *testing.T) {
 	var got bytes.Buffer
 	if _, err := c.ReadFile(ctx, "/two.bin", &got, client.FileOptions{}); err != nil || got.Len() != 1000 {
 		t.Fatalf("read back: %d octets, %v", got.Len(), err)
+	}
+}
+
+// TestDeleteWhileWrittenOverDNP3: a file that is open for writing is not deleted, under
+// any spelling of its name, and the files masters wrote stay within uploads.max_files.
+func TestDeleteWhileWrittenOverDNP3(t *testing.T) {
+	model := strings.Replace(stationtest.Model, "uploads: {accept: true}", "uploads: {accept: true, max_files: 1}", 1)
+	st := stationtest.Start(t, model)
+	c, err := client.New(st.Addr(), client.WithAddresses(1, link.Address(10)), client.WithResponseTimeout(2*time.Second),
+		client.WithStartup(client.Startup{}), client.WithTimeSync(client.TimeSyncNone))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := c.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	put := func(name string) error {
+		_, err := c.WriteFile(ctx, name, bytes.NewReader([]byte("hello")), 5, client.FileOptions{})
+		return err
+	}
+	status := func(r *client.Result) app.FileCommandStatus {
+		t.Helper()
+		for _, h := range r.Headers() {
+			if h.GV.Group() == 70 && len(h.Objects) == 1 {
+				if s, ok := h.Objects[0].Value.(app.FileCommandStatus); ok {
+					return s
+				}
+			}
+		}
+		t.Fatal("no file command status in the response")
+		return app.FileCommandStatus{}
+	}
+	if err := put("/a"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.Request(ctx, app.FuncOpenFile, app.FreeFormat(app.G70V3, app.FileCommand{Name: "/a", Mode: app.FileModeWrite, Size: 5, MaxBlockSize: 1024, Permissions: 0o644, RequestID: 7}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := status(r)
+	if open.Status != app.FileSuccess {
+		t.Fatalf("open /a: %v", open.Status)
+	}
+	for _, name := range []string{"/a", " /a", "/a "} {
+		if err := c.DeleteFile(ctx, name, client.FileOptions{}); err == nil {
+			t.Errorf("delete %q while /a is open for writing succeeded", name)
+		}
+	}
+	if err := put("/b"); err == nil {
+		t.Error("a second file was taken with uploads.max_files 1")
+	}
+	if _, err := c.Request(ctx, app.FuncWrite, app.FreeFormat(app.G70V5, app.FileTransport{Handle: open.Handle, Block: 0, Last: true, Data: []byte("again")})); err != nil {
+		t.Fatal(err)
+	}
+	r, err = c.Request(ctx, app.FuncCloseFile, app.FreeFormat(app.G70V4, app.FileCommandStatus{Handle: open.Handle, RequestID: 8}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := status(r); s.Status != app.FileSuccess {
+		t.Errorf("close /a: %v", s.Status)
+	}
+	var got bytes.Buffer
+	if _, err := c.ReadFile(ctx, "/a", &got, client.FileOptions{}); err != nil || got.String() != "again" {
+		t.Errorf("/a: %q, %v", got.String(), err)
+	}
+	if _, err := c.FileInfo(ctx, "/b"); err == nil {
+		t.Error("/b is held with uploads.max_files 1")
 	}
 }
