@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -187,7 +186,11 @@ func CheckFileGet(cfg *config.FileGetConfig) error {
 }
 
 // FileGet reads a file of the outstation into the local file of cfg, or into content for
-// --output -.
+// --output -. The file is written as it arrives to a temporary file, in the directory of
+// the local file (in the temporary directory for --output -), so that the memory it takes
+// does not grow with the size of the file the outstation sends. The temporary file becomes
+// the local file once the transfer completed, and is removed when it did not: a failed
+// transfer leaves no local file and does not touch an existing one.
 func FileGet(ctx context.Context, cfg *config.FileGetConfig, trace, content io.Writer) (*types.FileTransferResult, error) {
 	out := GetOutput(cfg)
 	s, err := Dial(ctx, &cfg.ConnConfig, trace)
@@ -195,49 +198,80 @@ func FileGet(ctx context.Context, cfg *config.FileGetConfig, trace, content io.W
 		return nil, err
 	}
 	defer func() { _ = s.Close() }()
-	var buf bytes.Buffer
+	dir := os.TempDir()
+	if out != "-" {
+		dir = filepath.Dir(filepath.Clean(out))
+	}
+	tmp, err := os.CreateTemp(dir, ".dnp3ctl-get-*.part")
+	if err != nil {
+		return nil, errs.Output(errs.CodeOutputFileCreateFailed, err)
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+	sum := sha256.New()
+	w := &writeErr{w: io.MultiWriter(tmp, sum)}
+	var n int64
 	took, err := s.request(ctx, func(ctx context.Context) error {
 		o, err := fileOptions(ctx, s, cfg.FileAuthConfig)
 		if err != nil {
 			return err
 		}
-		_, err = s.ReadFile(ctx, cfg.Path, &buf, o)
+		n, err = s.ReadFile(ctx, cfg.Path, w, o)
 		return err
 	})
-	if err != nil {
+	switch {
+	case w.err != nil:
+		return nil, errs.Output(errs.CodeOutputFileWriteFailed, w.err)
+	case err != nil:
 		return nil, WrapError(err)
 	}
-	data := buf.Bytes()
 	res := &types.FileTransferResult{
 		Target: s.Target.String(), Outstation: s.Outstation, Direction: "download", Path: cfg.Path,
-		Length: int64(len(data)), SHA256: checksum(data), DurationMs: ms(took),
+		Length: n, SHA256: hex.EncodeToString(sum.Sum(nil)), DurationMs: ms(took),
 	}
 	if out == "-" {
-		if _, err := content.Write(data); err != nil {
+		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+			return nil, errs.Output(errs.CodeOutputFileWriteFailed, err)
+		}
+		if _, err := io.Copy(content, tmp); err != nil {
 			return nil, errs.Output(errs.CodeOutputWriteFailed, err)
 		}
 		return res, nil
 	}
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	if cfg.Force {
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	if err := tmp.Close(); err != nil {
+		return nil, errs.Output(errs.CodeOutputFileWriteFailed, err)
 	}
-	f, err := os.OpenFile(filepath.Clean(out), flags, 0o600)
-	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil, errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to overwrite it", out), err)
+	if !cfg.Force {
+		if _, err := os.Lstat(out); err == nil {
+			return nil, errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to overwrite it", out), os.ErrExist)
 		}
+	}
+	if err := os.Rename(tmp.Name(), filepath.Clean(out)); err != nil {
 		return nil, errs.Output(errs.CodeOutputFileCreateFailed, err)
 	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return nil, errs.Output(errs.CodeOutputFileWriteFailed, err)
-	}
-	if err := f.Close(); err != nil {
-		return nil, errs.Output(errs.CodeOutputFileWriteFailed, err)
-	}
+	kept = true
 	res.Local = out
 	return res, nil
+}
+
+// writeErr is a writer that keeps the error of the writer it wraps: a local file that
+// cannot be written is an error of the output, not of the transfer.
+type writeErr struct {
+	w   io.Writer
+	err error
+}
+
+func (e *writeErr) Write(p []byte) (int, error) {
+	n, err := e.w.Write(p)
+	if err != nil && e.err == nil {
+		e.err = err
+	}
+	return n, err
 }
 
 // CheckFilePut validates the configuration of `client file put`, the input file included.

@@ -73,29 +73,28 @@ func TestPeerTextIsEscaped(t *testing.T) {
 	}
 }
 
-// textOutstation answers every request on c with an empty response, an authentication
-// request with an authentication error that carries peerText, and the open of a file
-// with FILE_NOT_FOUND and peerText.
+// textOutstation answers an authentication request with an authentication error that
+// carries peerText, the open of a file with FILE_NOT_FOUND and peerText, and every other
+// request with an empty response.
 func textOutstation(c net.Conn) {
+	fakeOutstation(c, func(req *app.Fragment) (app.FunctionCode, []app.Header) {
+		switch req.Function {
+		case app.FuncAuthRequest:
+			return app.FuncAuthResponse, []app.Header{app.FreeFormat(app.G120V7, app.AuthError{User: 1, Code: app.AuthErrorCode(1), Text: []byte(peerText)})}
+		case app.FuncOpenFile:
+			return app.FuncResponse, []app.Header{app.FreeFormat(app.G70V4, app.FileCommandStatus{Status: app.FileNotFound, Text: peerText})}
+		}
+		return app.FuncResponse, nil
+	})
+}
+
+// fakeOutstation serves the link layer of c and answers each request with the function
+// and headers of respond.
+func fakeOutstation(c net.Conn, respond func(req *app.Fragment) (app.FunctionCode, []app.Header)) {
 	defer func() { _ = c.Close() }()
 	rd := link.NewReader(c)
 	re := transport.NewReassembler(2048)
 	var seg transport.Segmenter
-	out := func(req link.Frame, frag []byte) {
-		for _, s := range seg.Segment(frag) {
-			b, _ := (&link.Frame{Function: link.PrimaryUnconfirmedUserData, Dest: req.Src, Src: req.Dest, Data: s}).Encode()
-			_, _ = c.Write(b)
-		}
-	}
-	answer := func(req link.Frame, seq uint8, h app.Header) {
-		resp := &app.Fragment{Control: app.Control{FIR: true, FIN: true, Seq: seq}, Function: app.FuncResponse, Headers: []app.Header{h}}
-		if h.GV == app.G120V7 {
-			resp.Function = app.FuncAuthResponse
-		}
-		if b, err := resp.Encode(); err == nil {
-			out(req, b)
-		}
-	}
 	for {
 		f, err := rd.ReadFrame()
 		if err != nil {
@@ -120,13 +119,17 @@ func textOutstation(c net.Conn) {
 		if err != nil || req.Function == app.FuncConfirm {
 			continue
 		}
-		switch req.Function {
-		case app.FuncAuthRequest:
-			answer(f, req.Control.Seq, app.FreeFormat(app.G120V7, app.AuthError{User: 1, Code: app.AuthErrorCode(1), Text: []byte(peerText)}))
-		case app.FuncOpenFile:
-			answer(f, req.Control.Seq, app.FreeFormat(app.G70V4, app.FileCommandStatus{Status: app.FileNotFound, Text: peerText}))
-		default:
-			out(f, []byte{0xC0 | req.Control.Seq, byte(app.FuncResponse), 0, 0})
+		fn, headers := respond(req)
+		resp := &app.Fragment{Control: app.Control{FIR: true, FIN: true, Seq: req.Control.Seq}, Function: fn, Headers: headers}
+		b, err := resp.Encode()
+		if err != nil {
+			return
+		}
+		for _, s := range seg.Segment(b) {
+			out, _ := (&link.Frame{Function: link.PrimaryUnconfirmedUserData, Dest: f.Src, Src: f.Dest, Data: s}).Encode()
+			if _, err := c.Write(out); err != nil {
+				return
+			}
 		}
 	}
 }
