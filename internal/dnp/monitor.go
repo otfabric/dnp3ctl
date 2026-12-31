@@ -258,7 +258,8 @@ func Monitor(ctx context.Context, cfg *config.MonitorConfig, progress io.Writer,
 	lost := make(chan error, 1)
 	state := func(st dnp3.State, err error) {
 		if err != nil && ctx.Err() == nil {
-			_, _ = fmt.Fprintf(progress, "monitor: %s: %v\n", st, err)
+			// The error may hold text the outstation sent: on this line, escaped.
+			_, _ = fmt.Fprintf(progress, "monitor: %s: %s\n", st, peer(err))
 		} else {
 			_, _ = fmt.Fprintf(progress, "monitor: %s\n", st)
 		}

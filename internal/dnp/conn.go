@@ -32,6 +32,7 @@ import (
 
 	"github.com/otfabric/dnp3ctl/internal/config"
 	"github.com/otfabric/dnp3ctl/internal/errs"
+	"github.com/otfabric/dnp3ctl/internal/types"
 )
 
 // DefaultTimeout bounds connecting and each request when --timeout is 0.
@@ -694,7 +695,8 @@ func (t *Tracer) line(dir string, remote net.Addr, text string) {
 	if remote != nil {
 		addr = remote.String()
 	}
-	_, _ = fmt.Fprintf(t.W, "debug: %s %s %s %s\n", time.Now().UTC().Format("15:04:05.000"), dir, addr, text)
+	// An error in text may hold what the peer sent: escaped, on this line.
+	_, _ = fmt.Fprintf(t.W, "debug: %s %s %s %s\n", time.Now().UTC().Format("15:04:05.000"), dir, addr, types.Printable(text))
 }
 
 // DebugLogger returns a logger that writes go-dnp3's own log entries to w, next to the
