@@ -11,10 +11,12 @@ package leakcheck
 
 import (
 	"bytes"
+	"flag"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/signal"
 	"runtime"
 	"testing"
 	"time"
@@ -101,7 +103,9 @@ func Main(m M) int { return run(m, os.Stderr) }
 func run(m M, w io.Writer) int {
 	s := take()
 	code := m.Run()
-	if code != 0 {
+	if code != 0 || fuzzing() {
+		// While fuzzing, the engine keeps goroutines, workers and their pipes: they are its
+		// own, not the tests'.
 		return code
 	}
 	if msg := s.leaks(); msg != "" {
@@ -109,6 +113,17 @@ func run(m M, w io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// fuzzing reports whether the test binary runs a fuzz target (-test.fuzz) or is a worker of
+// the fuzzing engine.
+func fuzzing() bool {
+	for _, name := range []string{"test.fuzz", "test.fuzzworker"} {
+		if f := flag.Lookup(name); f != nil && f.Value.String() != "" && f.Value.String() != "false" {
+			return true
+		}
+	}
+	return false
 }
 
 // goroutines returns the IDs of the running goroutines, and the stack of each, from
@@ -142,12 +157,18 @@ func parseStacks(buf []byte) (map[uint64]bool, map[uint64][]byte) {
 	return ids, stacks
 }
 
-// warmUp opens and closes a listener, so that the descriptors the network poller keeps
-// once it has started are open before the count.
+// warmUp starts what the process keeps once it has started, so that it is there before
+// the count: the descriptors of the network poller (a listener opened and closed), and the
+// receiver of os/signal with its descriptors (a channel notified and stopped at once), which
+// the first signal.Notify starts, of Execute or of the fuzzing engine, and which runs as
+// long as the process.
 func warmUp() {
 	if l, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
 		_ = l.Close()
 	}
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, os.Interrupt)
+	signal.Stop(c)
 }
 
 // openFDs returns the number of open file descriptors of the process and whether it could

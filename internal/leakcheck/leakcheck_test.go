@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime"
 	"slices"
 	"strings"
@@ -151,5 +152,27 @@ func TestMainRunsTheTests(t *testing.T) {
 	ran := false
 	if code := Main(fakeM(func() int { ran = true; return 0 })); code != 0 || !ran {
 		t.Fatalf("code %d, ran %v", code, ran)
+	}
+}
+
+// The receiver of os/signal runs as long as the process once signal.Notify started it: it
+// belongs to no test and is no leak.
+func TestSignalReceiverIsNoLeak(t *testing.T) {
+	shortWait(t)
+	r := &recorder{TB: t}
+	Check(r)
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, os.Interrupt)
+	signal.Stop(c)
+	r.finish()
+	if len(r.errors) != 0 {
+		t.Fatalf("errors for the signal receiver: %v", r.errors)
+	}
+}
+
+// A test run is no fuzzing run: Main checks it.
+func TestNotFuzzing(t *testing.T) {
+	if fuzzing() {
+		t.Fatal("fuzzing() in a test run")
 	}
 }

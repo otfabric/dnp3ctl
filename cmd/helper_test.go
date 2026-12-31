@@ -172,10 +172,15 @@ func cli(t testing.TB, st *stationtest.Station, args ...string) result {
 	return run(t, append(full, args[n:]...)...)
 }
 
-// eventually polls cond for up to five seconds.
+// eventuallyLimit bounds eventually. It is a limit on a step that has to succeed, not a
+// measure of time: long, so that a slow machine (one processor, a Windows runner) does not
+// fail a test that is right, and a passing test does not wait for it.
+const eventuallyLimit = 30 * time.Second
+
+// eventually polls cond until it holds, for up to eventuallyLimit.
 func eventually(t testing.TB, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(eventuallyLimit)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)

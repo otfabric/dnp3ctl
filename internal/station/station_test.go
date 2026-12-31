@@ -209,7 +209,9 @@ func TestLoad(t *testing.T) {
 	if err != nil || m.Address() != 4 {
 		t.Fatalf("load: %v", err)
 	}
-	if m.resolve("") != "" || m.resolve("/abs") != "/abs" || m.resolve("up") != filepath.Join(dir, "up") {
+	// An absolute path of this system: /abs is not one on Windows, which wants a volume.
+	abs := filepath.Join(t.TempDir(), "abs")
+	if m.resolve("") != "" || m.resolve(abs) != abs || m.resolve("up") != filepath.Join(dir, "up") {
 		t.Error("resolve")
 	}
 	if _, err := Load(filepath.Join(dir, "missing.yaml")); err == nil {
