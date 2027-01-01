@@ -14,10 +14,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -30,7 +33,7 @@ var Wait = 10 * time.Second
 // snapshot is what was running, and how many descriptors were open, when a check began.
 type snapshot struct {
 	goroutines map[uint64]bool
-	fds        int
+	fds        map[int]bool
 	countFDs   bool
 }
 
@@ -54,7 +57,7 @@ func (s snapshot) leaks() string {
 			}
 		}
 		fds, _ := openFDs()
-		fdLeak := s.countFDs && fds > s.fds
+		fdLeak := s.countFDs && len(fds) > len(s.fds)
 		if len(leaked) == 0 && !fdLeak {
 			return ""
 		}
@@ -68,7 +71,12 @@ func (s snapshot) leaks() string {
 				}
 			}
 			if fdLeak {
-				_, _ = fmt.Fprintf(&b, "leakcheck: %d open file descriptors after the test, %d before\n", fds, s.fds)
+				_, _ = fmt.Fprintf(&b, "leakcheck: %d open file descriptors after the test, %d before\n", len(fds), len(s.fds))
+				for _, fd := range slices.Sorted(maps.Keys(fds)) {
+					if !s.fds[fd] {
+						_, _ = fmt.Fprintf(&b, "  descriptor %d, not open before: %s\n", fd, describeFD(fd))
+					}
+				}
 			}
 			return b.String()
 		}
@@ -171,20 +179,32 @@ func warmUp() {
 	signal.Stop(c)
 }
 
-// openFDs returns the number of open file descriptors of the process and whether it could
-// count them: on Linux and macOS, from /dev/fd. Other systems are not checked.
+// openFDs returns the open file descriptors of the process and whether it could list them:
+// on Linux and macOS, from /dev/fd. Other systems are not checked.
 //
-// It is a count, not a set: a test that closes one descriptor and leaves another open
-// passes, and descriptors the runtime opens or closes on its own (the poller, a file of
-// /dev/fd being read itself) move it. The check finds descriptors a test leaves behind in
-// number; it does not tell which one.
-func openFDs() (int, bool) {
+// A leak is a greater number of them, not a new one: descriptors the runtime opens or
+// closes on its own (the poller) can take another number. The directory of /dev/fd being
+// read is left out. The descriptors not open before are described (describeFD) to tell what
+// a test left behind.
+func openFDs() (map[int]bool, bool) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		return 0, false
+		return nil, false
 	}
-	entries, err := os.ReadDir("/dev/fd")
+	dir, err := os.Open("/dev/fd")
 	if err != nil {
-		return 0, false
+		return nil, false
 	}
-	return len(entries), true
+	defer func() { _ = dir.Close() }()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return nil, false
+	}
+	self := int(dir.Fd()) // the directory being read: not one of the process's own
+	fds := make(map[int]bool, len(names))
+	for _, name := range names {
+		if fd, err := strconv.Atoi(name); err == nil && fd != self {
+			fds[fd] = true
+		}
+	}
+	return fds, true
 }
