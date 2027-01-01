@@ -1,5 +1,20 @@
 # dnp3ctl Releases
 
+## v0.19.1
+
+**Date:** 2027-01-01
+**Previous release:** v0.19.0
+
+### Changed
+
+- go-dnp3 v1.28.2: the master groups the reports of an outstation restart (IIN1.7) by when they were received, so `client monitor` with `--integrity` and unsolicited classes polls an outstation that has just started once, not twice, and after a reconnect takes nothing of the previous connection.
+
+### Fixed
+
+- The tests' descriptor check (`internal/leakcheck`) no longer counts the directory of `/dev/fd` it reads, and a failure names each descriptor left open with its kind and, for a socket, its addresses. Before, it gave only a count, and it failed about once in a thousand runs under load.
+
+---
+
 ## v0.19.0
 
 **Date:** 2026-12-31
