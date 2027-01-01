@@ -16,6 +16,10 @@ concurrency:
 jobs:
   changes:
     uses: otfabric/.github/.github/workflows/pr-changes.yml@v3.8.0
+    with:
+      # Markdown that tests read: cmd/readme_examples_test.go runs README.md's examples.
+      code-paths: |
+        README.md
 
   ci:
     needs: changes
@@ -24,7 +28,6 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/ci.yml
-    secrets: inherit
 
   docs:
     permissions:
