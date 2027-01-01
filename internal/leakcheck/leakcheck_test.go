@@ -5,6 +5,7 @@ package leakcheck
 import (
 	"bytes"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"runtime"
@@ -99,8 +100,43 @@ func TestFDLeak(t *testing.T) {
 	}
 	defer func() { _ = f.Close() }()
 	r.finish()
-	if len(r.errors) != 1 || !strings.Contains(r.errors[0], "file descriptors after the test") {
-		t.Fatalf("errors %q, want the open descriptor", r.errors)
+	if len(r.errors) != 1 || !strings.Contains(r.errors[0], "file descriptors after the test") ||
+		!strings.Contains(r.errors[0], "character device") {
+		t.Fatalf("errors %q, want the open descriptor, described", r.errors)
+	}
+}
+
+// A socket left open is described with its addresses, to tell which connection it is.
+func TestFDLeakDescribesASocket(t *testing.T) {
+	if _, ok := openFDs(); !ok {
+		t.Skipf("no file descriptor list on %s", runtime.GOOS)
+	}
+	shortWait(t)
+	r := &recorder{TB: t}
+	Check(r)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	r.finish()
+	if len(r.errors) != 1 || !strings.Contains(r.errors[0], "socket "+l.Addr().String()) {
+		t.Fatalf("errors %q, want the listener's socket at %s", r.errors, l.Addr())
+	}
+}
+
+func TestDescribeAClosedDescriptor(t *testing.T) {
+	if _, ok := openFDs(); !ok {
+		t.Skipf("no file descriptor list on %s", runtime.GOOS)
+	}
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd := int(f.Fd())
+	_ = f.Close()
+	if got := describeFD(fd); !strings.HasPrefix(got, "closed since") {
+		t.Errorf("describeFD of a closed descriptor: %q", got)
 	}
 }
 
