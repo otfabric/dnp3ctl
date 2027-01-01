@@ -28,7 +28,8 @@ jobs:
       fuzz-time: 10s
       # The golangci-lint `make check` runs (the shared default is v2.1.6).
       golangci-lint-version: v2.15.0
-    secrets: inherit
+    # No secrets: the module has only public dependencies and the policy job
+    # runs in docs.yml.
 
   # go-ci gates the total; this gates each package (COVER_PKG_MIN).
   coverage-floor:
