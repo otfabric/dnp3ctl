@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   changes:
-    uses: otfabric/.github/.github/workflows/pr-changes.yml@v3.8.0
+    uses: otfabric/.github/.github/workflows/pr-changes.yml@v4.0.0
     with:
       # Markdown that tests read: cmd/readme_examples_test.go runs README.md's examples.
       code-paths: |
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: otfabric/.github/actions/required-gate@v3.8.0
+      - uses: otfabric/.github/actions/required-gate@v4.0.0
         with:
           needs: ${{ toJSON(needs) }}
           required: changes docs
